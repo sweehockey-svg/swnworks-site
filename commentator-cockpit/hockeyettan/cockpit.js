@@ -3552,13 +3552,58 @@
     const fields=[['gamesPlayed','M'],['goals','Mål'],['assists','Assist'],['points','Poäng'],['penaltyMinutes','Utv.min']];
     return '<details class="player-card-game player-history-collapse"><summary><strong>'+esc(row.season)+' · '+esc(row.team)+'</strong><span class="history-summary-league">'+esc(row.league)+'</span><span class="history-summary-stats"><span class="history-summary-numbers">'+fields.map(([field,label])=>'<span class="history-summary-cell"><small>'+label+'</small><b>'+esc(row[field]??'–')+'</b></span>').join('')+'</span><b class="history-summary-arrow" aria-hidden="true">▾</b></summary><div class="player-history-body"><a href="'+esc(profileUrl)+'" target="_blank" rel="noopener noreferrer">Data: GRAET</a><p>Säsongsvärden enligt GRAET. Uppdelning i grundserie och slutspel samt +/− saknas i detta API-svar. Siffrorna summeras inte med Swehockey.</p></div></details>';
   }
-  async function bindGraetPlayerHistory(row,section,current){
+  function historyCompetitionKey(league){
+    const text=String(league||'');
+    if(/U20|J20|SuperElit/i.test(text))return 'U20';
+    if(/U18|J18/i.test(text))return /Allsvenskan/i.test(text)?'U18 Allsvenskan':/Region|Elit/i.test(text)?'U18 Regional':'U18';
+    if(/U16|J16/i.test(text))return 'U16';
+    if(/Champions|\bCHL\b/i.test(text))return 'CHL';
+    if(/SHL|Elitserien/i.test(text))return 'SHL';
+    if(/Hockey\s*Ettan|All.?ettan/i.test(text))return 'Hockeyettan';
+    if(/Allsvenskan/i.test(text))return 'Hockeyallsvenskan';
+    return text.toLocaleLowerCase('sv-SE').replace(/[^a-zåäö0-9]/g,'');
+  }
+  function historyClubKey(club){
+    return String(club||'').replace(/\s+(J20|J18|16U|SHL)$/i,'').normalize('NFC').toLocaleLowerCase('sv-SE').replace(/[^a-zåäö0-9]/g,'');
+  }
+  function mergePlayerHistory(items,graet){
+    const rows=items.map(item=>({...item,sources:[...item.sources],graetSupplements:[]}));
+    for(const entry of graet?.rows||[]){
+      const family=historyCompetitionKey(entry.league),clubKey=historyClubKey(entry.team);
+      let row=rows.find(item=>item.season===entry.season&&historyClubKey(item.club)===clubKey);
+      if(row){
+        const covered=row.sources.some(source=>{
+          const url=safeHistoryUrl(source.source_url);
+          const stats=source.statistics?.entries||[source.statistics];
+          return url&&new URL(url).hostname==='stats.swehockey.se'&&historyCompetitionKey(source.league)===family&&stats.some(stat=>stat&&Number.isInteger(stat.games));
+        });
+        if(covered)continue;
+        // Hide superseded foreign roster-only evidence in the merged view.
+        // Preserve the original records for the source's unavailable state.
+        row.sources=row.sources.filter(source=>{
+          const url=safeHistoryUrl(source.source_url);
+          return !url||new URL(url).hostname==='stats.swehockey.se'||source.statistics||historyCompetitionKey(source.league)!==family;
+        });
+      }else{row={season:entry.season,club:entry.team,sources:[],graetSupplements:[]};rows.push(row);}
+      row.graetSupplements.push({...entry,profileUrl:graet.profileUrl});
+    }
+    return rows.sort((a,b)=>b.season.localeCompare(a.season));
+  }
+  function graetSummaryHtml(row){
+    const fields=[['gamesPlayed','M'],['goals','Mål'],['assists','Assist'],['points','Poäng'],['penaltyMinutes','Utv.min']];
+    return '<span class="history-summary-group"><a href="'+esc(row.profileUrl)+'" target="_blank" rel="noopener noreferrer" class="history-graet-credit">Data: GRAET</a><span class="history-summary-numbers">'+fields.map(([field,label])=>'<span class="history-summary-cell"><small>'+label+'</small><b>'+esc(row[field]??'–')+'</b></span>').join('')+'</span></span>';
+  }
+  function mergedPlayerHistoryHtml(items,graet){
+    return mergePlayerHistory(items,graet).map(rosterHistoryRowHtml).join('');
+  }
+  async function bindGraetPlayerHistory(row,section,current,items=[],list=null){
     try{
       const result=await loadGraetHistory(row.player_id);
       if(!current()||!section.isConnected||!result)return;
-      section.innerHTML='<h3>Kompletterande historik · GRAET</h3><p><a href="'+esc(result.profileUrl)+'" target="_blank" rel="noopener noreferrer">Data: GRAET</a> · '+esc(result.name)+' · Uppdaterad '+esc(new Date(result.fetchedAt).toLocaleString('sv-SE'))+'</p><p>Separat källa med säsongsvärden. Kan omfatta grundserie och slutspel. Summeras inte med Swehockey.</p>'+(result.rows.length?result.rows.map(item=>graetHistoryRowHtml(item,result.profileUrl)).join(''):'<p>GRAET saknar säsongsstatistik för profilen.</p>');
+      if(list?.isConnected)list.innerHTML=mergedPlayerHistoryHtml(items,result);
+      section.innerHTML='<a href="'+esc(result.profileUrl)+'" target="_blank" rel="noopener noreferrer">Data: GRAET</a> · '+esc(result.name)+' · Kompletterar luckor. Uppdaterad '+esc(new Date(result.fetchedAt).toLocaleString('sv-SE'));
     }catch{
-      if(current()&&section.isConnected)section.innerHTML='<h3>Kompletterande historik · GRAET</h3><p role="status">GRAET kunde inte hämtas. Öppna historiken igen för att försöka på nytt. Swehockey-historiken visas fortfarande.</p><a href="https://www.graet.com/'+esc(GRAET_HISTORY_PILOT[row.player_id].slug)+'" target="_blank" rel="noopener noreferrer">Visa spelarprofil · GRAET</a>';
+      if(current()&&section.isConnected)section.innerHTML='GRAET kunde inte hämtas. Öppna historiken igen för att försöka på nytt. Swehockey-historiken visas fortfarande.';
     }
   }
   function historyStatisticsHtml(sources){
@@ -3631,10 +3676,11 @@
       const url=safeHistoryUrl(source.source_url);
       if(url&&!sources.has(url))sources.set(url,source);
     }
-    const statistics=historyStatisticsHtml(item.sources);
+    const supplements=item.graetSupplements||[];
+    const statistics=historyStatisticsHtml(item.sources)+supplements.map(entry=>'<div class="player-history-body"><a href="'+esc(entry.profileUrl)+'" target="_blank" rel="noopener noreferrer">Data: GRAET</a> · '+esc(entry.league)+'<p>Säsongsvärden enligt GRAET; uppdelning i grundserie/slutspel saknas. Summeras inte med Swehockey.</p></div>').join('');
     const total=historyTotalsText(item.sources);
     const groups=historyTotalsGroups(item.sources);
-    const competition=[...new Set(groups.map(group=>group.family))].join(' / ')||leagues.join(' · ')||'Klubbregistrering';
+    const competition=[...new Set([...groups.map(group=>group.family),...supplements.map(entry=>entry.league)])].join(' / ')||leagues.join(' · ')||'Klubbregistrering';
     return '<details class="player-card-game player-history-collapse"><summary title="Totalt i inläst underlag. Öppna för seriedelar och källor."><strong>'+esc(item.season)+' · '+esc(item.club)+'</strong><span class="history-summary-league">'+esc(competition)+'</span><span class="history-summary-stats">'+(historySummaryHtml(item.sources)||(statistics?'Visa statistik':''))+'</span><b class="history-summary-arrow" aria-hidden="true">▾</b></summary><div class="player-history-body">'+(total?'<small>Totalt i inläst underlag · olika ligor och åldersklasser hålls isär.</small>':'')+
       statistics+(sources.size?'<details class="player-history-sources"><summary>Visa källor · '+sources.size+'</summary><div>'+Array.from(sources.entries()).map(([url,source],index)=>'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Källa '+(index+1)+(url.includes('/Teams/Info/PlayersByTeam/')?' · Säsongsstatistik':url.includes('/Game/Reports/OfficialLineup/')?' · Officiell laguppställning':new URL(url).hostname==='stats.swehockey.se'?' · Truppregistrering':' · Officiellt klubbregister')+(source.league?' · '+esc(source.league):'')+'</a>').join('')+'</div></details>':'')+'</div></details>';
   }
@@ -3660,7 +3706,7 @@
       if(!seasons.has(key))seasons.set(key,{season:item.season,club:item.club,sources:[]});
       seasons.get(key).sources.push(item);
     }
-    automaticSection.innerHTML='<h3>Klubbhistorik · verifierade källor</h3><p>Klubbhistorik från verifierade källor. Öppna en rad för statistik per seriedel och källhänvisningar. Totalt avser inlästa seriedelar inom samma liga och åldersklass. Historiken kan vara ofullständig.</p>'+ (automatic.error?'<p role="status">Swehockey-historiken kunde inte hämtas. Öppna fliken igen för att försöka på nytt.</p>':seasons.size?Array.from(seasons.values()).map(rosterHistoryRowHtml).join(''):'<p>Ingen äldre klubbregistrering hittades för spelaren i det importerade underlaget.</p>')+'<h3>Egna kompletteringar</h3>';
+    automaticSection.innerHTML='<h3>Klubbhistorik · verifierade källor</h3><p>Klubbhistorik från verifierade källor. Öppna en rad för statistik per seriedel och källhänvisningar. Swehockey används i första hand; GRAET kompletterar luckor och märks på raden. Historiken kan vara ofullständig.</p>'+ (automatic.error?'<p role="status">Swehockey-historiken kunde inte hämtas. Öppna fliken igen för att försöka på nytt.</p>':seasons.size?'<div class="merged-player-history-list">'+mergedPlayerHistoryHtml(Array.from(seasons.values()),null)+'</div>':'<div class="merged-player-history-list"><p>Ingen äldre klubbregistrering hittades för spelaren i det importerade underlaget.</p></div>')+'<h3>Egna kompletteringar</h3>';
     container.prepend(automaticSection);
     if(background.error||(background.data||[]).length){
       const backgroundSection=document.createElement('section');
@@ -3669,9 +3715,10 @@
     }
     if(GRAET_HISTORY_PILOT[row.player_id]){
       const section=document.createElement('section');
-      section.innerHTML='<h3>Kompletterande historik · GRAET</h3><p role="status">Hämtar GRAET-historik…</p>';
+      section.setAttribute('role','status');
+      section.innerHTML='<p>Hämtar kompletteringar från GRAET…</p>';
       automaticSection.lastElementChild.before(section);
-      void bindGraetPlayerHistory(row,section,current);
+      void bindGraetPlayerHistory(row,section,current,Array.from(seasons.values()),automaticSection.querySelector('.merged-player-history-list'));
     }
     const reset=()=>{editingId=null;form.reset();container.querySelector('#historyFormTitle').textContent='Lägg till klubb / övergång';};
     container.querySelector('#cancelHistoryEdit').onclick=reset;

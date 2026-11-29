@@ -28,3 +28,14 @@ and every expanded row links back with "Data: GRAET".
 
 Scope: history display only. No AI-context integration is included in this
 change. Tests: node --test tests/cockpit-graet-history.test.cjs
+
+
+2026-11-29 merged history view: Swehockey numeric records take precedence for
+an existing season, normalized club and competition. GRAET fills missing
+competitions or statistics-free roster rows; it never changes existing Swehockey
+numbers or fills individual fields with incomparable season totals. Junior
+Allsvenskan and regional competitions remain distinct. Reviewed team suffixes
+J20/J18/16U/SHL are normalized for display matching; no fuzzy matching is used.
+Superseded foreign roster-only sources are hidden only in the successful merged
+view, not deleted from the database. On API failure original evidence remains.
+Every GRAET contribution has visible profile-linked attribution on its row.
