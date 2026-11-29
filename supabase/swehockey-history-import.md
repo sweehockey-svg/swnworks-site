@@ -237,3 +237,23 @@ The five 2008/09–2010/11 Arboga junior rows remain GRAET; no verified official
 reports were found. Region Väst's published 2010/11 J18 Div.1 Schedule/Overview
 routes return 404 on historical and current hosts. This does not establish that
 the underlying data never existed at Swehockey. No GRAET facts were relabelled.
+
+### Competition-wide legacy archive refresh
+
+`refresh_swehockey_legacy.py PLAYERS --indexes INDEX_MANIFEST --cache CACHE --output OUTPUT`
+discovers Swedish senior and junior competitions from saved official seasonal
+PDF indexes. Manifest entries contain `path` and the official `base` URL.
+It opens each corresponding official HTML menu, follows its published Team
+Rosters and Players by Team links, pairs reports by club name, and checks all
+supplied players against each roster's exact name/full DOB. Statistics are read
+only for clubs with registry matches. No individual player profile lookup is
+needed. Three concurrent workers, 15-second timeouts and a 24-hour report cache
+bound requests. Use `--limit` for a partial run; remaining competitions are
+reported explicitly. Each competition gets its own SQL and coverage checkpoint,
+so an interrupted run can reuse downloaded reports. The runner never writes the
+database; review coverage before applying its existing guarded legacy SQL.
+
+Only trusted official report URLs are followed. Missing menus, unreadable team
+reports and identity failures are recorded, not filled with zeroes. The published
+season indexes do not include every historic regional/lower junior competition;
+a completed index run is therefore not a complete career-history guarantee.
