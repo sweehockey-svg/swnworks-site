@@ -13,7 +13,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;500;600;700&family=Oswald:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css?v=3.96">
   <style>
-    .merch-shell { width:min(1500px,100%); margin:0 auto; padding:clamp(28px,4vw,70px) var(--pad) 60px; }
+    .merch-shell { box-sizing:border-box; width:min(100%,1700px); margin:0 auto; padding:clamp(25px,3vw,52px) clamp(16px,3vw,50px) 60px; }
     .merch-intro { display:grid; grid-template-columns:minmax(0, .8fr) minmax(0,1.2fr); gap:clamp(25px,4vw,64px); align-items:center; padding-bottom:32px; border-bottom:1px solid var(--line); }
     .merch-intro h1 { font-family:var(--display); font-size:clamp(52px,8vw,112px); letter-spacing:-.055em; line-height:1; margin:12px 0 18px; color:var(--ink); }
     .merch-rule { width:52px; height:3px; background:var(--acid); margin:0 0 20px; }
@@ -27,9 +27,16 @@
     .merch-contact { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
     .merch-contact a,.merch-note a { color:var(--acid); text-decoration:none; font-weight:700; }
     .merch-contact a:hover,.merch-note a:hover { text-decoration:underline; }
-    .merch-frame { margin-top:24px; border:1px solid var(--line-strong); background:#101216; min-width:0; }
+    .merch-frame { margin-top:18px; border:1px solid var(--line-strong); background:#101216; min-width:0; overflow:visible; scroll-margin-top:90px; }
+    .merch-collections { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:24px 0 0; }
+    .merch-collections a { display:flex; flex-direction:column; gap:5px; padding:16px 18px; border:1px solid var(--line-strong); background:#111316; text-decoration:none; min-width:0; }
+    .merch-collections a:hover,.merch-collections a:focus-visible { border-color:var(--acid); outline:none; }
+    .merch-collections strong { color:var(--ink); font:700 21px/1.1 var(--condensed); text-transform:uppercase; }
+    .merch-collections small { color:var(--muted); line-height:1.4; font-size:12px; }
+    @media(max-width:620px) { .merch-collections { grid-template-columns:1fr; gap:8px; } }
     .merch-note { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:15px 18px; border-bottom:1px solid var(--line); color:var(--muted); font-size:13px; line-height:1.5; }
-    #spreadshop { min-height:760px; width:100%; background:#f2f2f2; color:#111; font-family:Arial,sans-serif; }
+    #spreadshop { min-height:760px; width:100%; max-width:100%; height:auto; max-height:none; overflow:visible; background:#f2f2f2; color:#111; font-family:Arial,sans-serif; }
+    #spreadshop > iframe { display:block; width:100%; max-width:100%; border:0; }
     .merch-loading { padding:36px 20px; text-align:center; color:#222; }
     .merch-loading a { color:#a50e29; font-weight:700; }
     @media(max-width:850px) { .merch-intro { grid-template-columns:1fr; } }
@@ -103,6 +110,11 @@
         <div class="merch-contact"><a href="./#/kontakt"><span class="archive-description" data-i18n-en="Contact the archive" >Kontakta arkivet</span></a><a href="https://uppsala-hardrocksarkiv.myspreadshop.se/" target="_blank" rel="noopener noreferrer"><span class="archive-description" data-i18n-en="Open the shop separately ↗" >Öppna shoppen separat ↗</span></a></div>
       </div>
     </section>
+    <nav class="merch-collections" aria-label="Merchkollektioner">
+      <a href="#!/all"><span class="merch-number">01 / ALL</span><strong class="archive-description" data-i18n-en="All products">Alla produkter</strong><small class="archive-description" data-i18n-en="Explore the entire shop.">Utforska hela shoppen.</small></a>
+      <a href="#!/all?searchTerm=Uppsala%20H%C3%A5rdrocksarkiv%20%E2%80%93%20Classic%20Logo"><span class="merch-number">02 / ARCHIVE</span><strong>Classic Logo</strong><small class="archive-description" data-i18n-en="Uppsala Hard Rock Archive merchandise.">Uppsala Hårdrocksarkivs egen merch.</small></a>
+      <a href="#!/all?searchTerm=Desecrate%20%E2%80%93%20Lonely%20Disgrace"><span class="merch-number">03 / BANDMERCH</span><strong>Desecrate</strong><small>Lonely Disgrace</small></a>
+    </nav>
     <section class="merch-frame" aria-label="Spreadshop">
       <div class="merch-note"><span class="archive-description" data-i18n-en="Shop directly on the archive’s website. Orders and payments are handled by Spreadshirt." >Handla direkt här på arkivets webbplats. Beställning och betalning hanteras av Spreadshirt.</span><a href="https://uppsala-hardrocksarkiv.myspreadshop.se/" target="_blank" rel="noopener noreferrer"><span class="archive-description" data-i18n-en="Open separately ↗" >Öppna separat ↗</span></a></div>
       <div id="spreadshop" translate="no"><div class="merch-loading" role="status">Laddar shoppen… / Loading shop…<p><a href="https://uppsala-hardrocksarkiv.myspreadshop.se/" target="_blank" rel="noopener noreferrer">Öppna butiken / Open shop ↗</a></p></div></div>
