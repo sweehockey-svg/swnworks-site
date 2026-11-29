@@ -3496,6 +3496,71 @@
   function safeHistoryUrl(value){
     try{const url=new URL(value);return ['https:','http:'].includes(url.protocol)&&!url.username&&!url.password?url.href:null;}catch{return null;}
   }
+  // Manually reviewed pilot links. Never guess a profile from a name alone.
+  const GRAET_HISTORY_PILOT={
+    '3b932414-906a-44d3-9779-81329fbc3039':{slug:'viggo-nordstrom',name:'Viggo Nordström',birthYear:2003},
+    '78472350-786f-416f-8417-c5f2e9761d3d':{slug:'romans-semjonovs',name:'Romans Semjonovs',birthYear:1994}
+  };
+  const graetHistoryRequests=new Map();
+  const GRAET_HISTORY_TTL=60*60*1000;
+  function validateGraetHistory(profile,payload,expected){
+    const canonical='https://www.graet.com/'+expected.slug;
+    if(profile?.data?.slug!==expected.slug||profile.data.birthYear!==expected.birthYear||profile.data.name!==expected.name||profile.data.profileUrl!==canonical||payload?.player?.slug!==expected.slug||!Array.isArray(payload.data)||payload.data.length>250)throw new Error('GRAET profile mismatch');
+    const seen=new Set();
+    const rows=payload.data.map(item=>{
+      if(!/^\d{4}-\d{4}$/.test(item.season)||Number(item.season.slice(5))!==Number(item.season.slice(0,4))+1||typeof item.team!=='string'||!item.team.trim()||item.team.length>160||typeof item.league!=='string'||!item.league.trim()||item.league.length>160)throw new Error('Invalid GRAET season');
+      const key=[item.season,item.team,item.league].join('|');
+      if(seen.has(key))throw new Error('Duplicate GRAET season');
+      seen.add(key);
+      const row={season:item.season.slice(0,4)+'/'+item.season.slice(-2),team:item.team,league:item.league};
+      for(const field of ['gamesPlayed','goals','assists','points','penaltyMinutes']){
+        const value=item[field];
+        if(value!==null&&(!Number.isInteger(value)||value<0))throw new Error('Invalid GRAET statistic');
+        row[field]=value;
+      }
+      if(row.goals!==null&&row.assists!==null&&row.points!==null&&row.goals+row.assists!==row.points)throw new Error('Invalid GRAET points');
+      return row;
+    }).sort((a,b)=>b.season.localeCompare(a.season));
+    return {profileUrl:canonical,name:profile.data.name,rows};
+  }
+  async function loadGraetHistory(playerId){
+    const expected=GRAET_HISTORY_PILOT[playerId];
+    if(!expected)return null;
+    const key='cockpit-graet-pilot-v1:'+expected.slug;
+    try{
+      const cached=JSON.parse(sessionStorage.getItem(key)||'null');
+      const age=Date.now()-cached?.fetchedAt;
+      if(age>=0&&age<GRAET_HISTORY_TTL){
+        const result=validateGraetHistory(cached.profile,cached.payload,expected);
+        return {...result,fetchedAt:cached.fetchedAt};
+      }
+    }catch{/* Invalid/unavailable cache is replaced by a fresh public response. */}
+    if(graetHistoryRequests.has(playerId))return graetHistoryRequests.get(playerId);
+    const request=(async()=>{
+      const base='https://www.graet.com/api/public/v1/players/'+expected.slug;
+      const responses=await Promise.all([base,base+'/stats'].map(url=>fetch(url,{headers:{Accept:'application/json'},credentials:'omit',signal:AbortSignal.timeout(12000)})));
+      if(responses.some(response=>!response.ok))throw new Error('GRAET unavailable');
+      const [profile,payload]=await Promise.all(responses.map(response=>response.json()));
+      const result=validateGraetHistory(profile,payload,expected),fetchedAt=Date.now();
+      try{sessionStorage.setItem(key,JSON.stringify({profile,payload,fetchedAt}));}catch{/* Storage disabled: keep showing the requested response. */}
+      return {...result,fetchedAt};
+    })();
+    graetHistoryRequests.set(playerId,request);
+    try{return await request;}finally{graetHistoryRequests.delete(playerId);}
+  }
+  function graetHistoryRowHtml(row,profileUrl){
+    const fields=[['gamesPlayed','M'],['goals','Mål'],['assists','Assist'],['points','Poäng'],['penaltyMinutes','Utv.min']];
+    return '<details class="player-card-game player-history-collapse"><summary><strong>'+esc(row.season)+' · '+esc(row.team)+'</strong><span class="history-summary-league">'+esc(row.league)+'</span><span class="history-summary-stats"><span class="history-summary-numbers">'+fields.map(([field,label])=>'<span class="history-summary-cell"><small>'+label+'</small><b>'+esc(row[field]??'–')+'</b></span>').join('')+'</span><b class="history-summary-arrow" aria-hidden="true">▾</b></summary><div class="player-history-body"><a href="'+esc(profileUrl)+'" target="_blank" rel="noopener noreferrer">Data: GRAET</a><p>Säsongsvärden enligt GRAET. Uppdelning i grundserie och slutspel samt +/− saknas i detta API-svar. Siffrorna summeras inte med Swehockey.</p></div></details>';
+  }
+  async function bindGraetPlayerHistory(row,section,current){
+    try{
+      const result=await loadGraetHistory(row.player_id);
+      if(!current()||!section.isConnected||!result)return;
+      section.innerHTML='<h3>Kompletterande historik · GRAET</h3><p><a href="'+esc(result.profileUrl)+'" target="_blank" rel="noopener noreferrer">Data: GRAET</a> · '+esc(result.name)+' · Uppdaterad '+esc(new Date(result.fetchedAt).toLocaleString('sv-SE'))+'</p><p>Separat källa med säsongsvärden. Kan omfatta grundserie och slutspel. Summeras inte med Swehockey.</p>'+(result.rows.length?result.rows.map(item=>graetHistoryRowHtml(item,result.profileUrl)).join(''):'<p>GRAET saknar säsongsstatistik för profilen.</p>');
+    }catch{
+      if(current()&&section.isConnected)section.innerHTML='<h3>Kompletterande historik · GRAET</h3><p role="status">GRAET kunde inte hämtas. Öppna historiken igen för att försöka på nytt. Swehockey-historiken visas fortfarande.</p><a href="https://www.graet.com/'+esc(GRAET_HISTORY_PILOT[row.player_id].slug)+'" target="_blank" rel="noopener noreferrer">Visa spelarprofil · GRAET</a>';
+    }
+  }
   function historyStatisticsHtml(sources){
     const order={regular:0,playoffs:1,qualification:2};
     const rows=sources.flatMap(source=>Array.isArray(source.statistics?.entries)?source.statistics.entries.map(statistics=>({...source,statistics})): [source]).filter(source=>source.statistics&&Number.isInteger(source.statistics.games)).sort((a,b)=>(order[a.statistics.phase]??3)-(order[b.statistics.phase]??3));
@@ -3601,6 +3666,12 @@
       const backgroundSection=document.createElement('section');
       backgroundSection.innerHTML='<h3>Tidigare klubbar och bakgrund</h3><p>Uppgifter från klubbarnas publicerade artiklar. Statistik här avser den säsong eller period som artikeln beskriver.</p>'+(background.error?'<p role="status">Klubbarnas bakgrundsuppgifter kunde inte hämtas. Öppna fliken igen för att försöka på nytt.</p>':background.data.map(item=>'<article class="player-card-game"><strong>'+esc(item.headline)+'</strong><p>'+esc(item.details)+'</p><a href="'+esc(safeHistoryUrl(item.source_url))+'" target="_blank" rel="noopener noreferrer">'+esc(item.source_label)+'</a></article>').join(''));
       automaticSection.lastElementChild.before(backgroundSection);
+    }
+    if(GRAET_HISTORY_PILOT[row.player_id]){
+      const section=document.createElement('section');
+      section.innerHTML='<h3>Kompletterande historik · GRAET</h3><p role="status">Hämtar GRAET-historik…</p>';
+      automaticSection.lastElementChild.before(section);
+      void bindGraetPlayerHistory(row,section,current);
     }
     const reset=()=>{editingId=null;form.reset();container.querySelector('#historyFormTitle').textContent='Lägg till klubb / övergång';};
     container.querySelector('#cancelHistoryEdit').onclick=reset;
