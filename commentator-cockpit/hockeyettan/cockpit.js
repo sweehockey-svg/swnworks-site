@@ -3593,6 +3593,10 @@
     const fields=[['gamesPlayed','M'],['goals','Mål'],['assists','Assist'],['points','Poäng'],['penaltyMinutes','Utv.min']];
     return '<span class="history-summary-group"><a href="'+esc(row.profileUrl)+'" target="_blank" rel="noopener noreferrer" class="history-graet-credit">Data: GRAET</a><span class="history-summary-numbers">'+fields.map(([field,label])=>'<span class="history-summary-cell"><small>'+label+'</small><b>'+esc(row[field]??'–')+'</b></span>').join('')+'</span></span>';
   }
+  function graetStatisticsHtml(row){
+    const fields=[['gamesPlayed','M'],['goals','Mål'],['assists','Assist'],['points','Poäng'],['penaltyMinutes','Utv.min']];
+    return '<div class="player-history-statistics"><a href="'+esc(row.profileUrl)+'" target="_blank" rel="noopener noreferrer">Data: GRAET</a><table class="player-history-statistics-table"><thead><tr><th scope="col">Tävling / seriedel</th>'+fields.map(([,label])=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody><tr><td>'+esc(row.league)+' · Säsong totalt</td>'+fields.map(([field])=>'<td>'+esc(row[field]??'–')+'</td>').join('')+'</tr></tbody></table><p>Säsongsvärden enligt GRAET; uppdelning i grundserie/slutspel saknas. Summeras inte med Swehockey.</p></div>';
+  }
   function mergedPlayerHistoryHtml(items,graet){
     return mergePlayerHistory(items,graet).map(rosterHistoryRowHtml).join('');
   }
@@ -3677,11 +3681,11 @@
       if(url&&!sources.has(url))sources.set(url,source);
     }
     const supplements=item.graetSupplements||[];
-    const statistics=historyStatisticsHtml(item.sources)+supplements.map(entry=>'<div class="player-history-body"><a href="'+esc(entry.profileUrl)+'" target="_blank" rel="noopener noreferrer">Data: GRAET</a> · '+esc(entry.league)+'<p>Säsongsvärden enligt GRAET; uppdelning i grundserie/slutspel saknas. Summeras inte med Swehockey.</p></div>').join('');
+    const statistics=historyStatisticsHtml(item.sources)+supplements.map(entry=>graetStatisticsHtml(entry)).join('');
     const total=historyTotalsText(item.sources);
     const groups=historyTotalsGroups(item.sources);
     const competition=[...new Set([...groups.map(group=>group.family),...supplements.map(entry=>entry.league)])].join(' / ')||leagues.join(' · ')||'Klubbregistrering';
-    return '<details class="player-card-game player-history-collapse"><summary title="Totalt i inläst underlag. Öppna för seriedelar och källor."><strong>'+esc(item.season)+' · '+esc(item.club)+'</strong><span class="history-summary-league">'+esc(competition)+'</span><span class="history-summary-stats">'+(historySummaryHtml(item.sources)||(statistics?'Visa statistik':''))+'</span><b class="history-summary-arrow" aria-hidden="true">▾</b></summary><div class="player-history-body">'+(total?'<small>Totalt i inläst underlag · olika ligor och åldersklasser hålls isär.</small>':'')+
+    return '<details class="player-card-game player-history-collapse"><summary title="Totalt i inläst underlag. Öppna för seriedelar och källor."><strong>'+esc(item.season)+' · '+esc(item.club)+'</strong><span class="history-summary-league">'+esc(competition)+'</span><span class="history-summary-stats">'+(historySummaryHtml(item.sources)+supplements.map(graetSummaryHtml).join('')||(statistics?'Visa statistik':''))+'</span><b class="history-summary-arrow" aria-hidden="true">▾</b></summary><div class="player-history-body">'+(total?'<small>Totalt i inläst underlag · olika ligor och åldersklasser hålls isär.</small>':'')+
       statistics+(sources.size?'<details class="player-history-sources"><summary>Visa källor · '+sources.size+'</summary><div>'+Array.from(sources.entries()).map(([url,source],index)=>'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Källa '+(index+1)+(url.includes('/Teams/Info/PlayersByTeam/')?' · Säsongsstatistik':url.includes('/Game/Reports/OfficialLineup/')?' · Officiell laguppställning':new URL(url).hostname==='stats.swehockey.se'?' · Truppregistrering':' · Officiellt klubbregister')+(source.league?' · '+esc(source.league):'')+'</a>').join('')+'</div></details>':'')+'</div></details>';
   }
   async function bindPlayerHistory(row){
