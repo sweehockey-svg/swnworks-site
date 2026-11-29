@@ -196,3 +196,25 @@ TV-Pucken's all-rounds report uses `phase: tournament_total`, displayed as
 round. The actual repair used all three supported command-line paths and a
 read-after-write database check. Five new source records cover three club/
 competition seasons. No full reimport of every registered player was performed.
+
+### Expanded reviewed sources to all registry players (2026-11-29)
+
+`expand_verified_history.py PLAYERS --sources CACHE [CACHE...] --output OUTPUT`
+reuses reviewed `TeamRoster-ID.html` and `PlayersByTeam-ID.html` snapshots for
+all supplied registry players. Exact names and full DOBs are independently
+validated; writes retain registry-name/DOB guards. Ambiguous names are skipped.
+Conflicting same-role player rows are excluded and reported without aborting
+other players in the source. Statistics sources without a local roster can use
+verified same-season identity evidence from another cached competition stage.
+The runner prepares SQL only; apply roster batches before statistics batches.
+
+Production expansion of the Roman investigation's modern Swehockey snapshots:
+106 roster sources, 42 statistics sources, 524 matched registry players,
+2,353 roster candidates and 767 statistics candidates. Database readback confirms
+all 767 statistics records for 234 players, seasons 2011/12–2019/20. Total stored
+history records increased from 54,725 to 57,804 (+3,079); players with history
+increased from 3,125 to 3,183. Five aggregate pages lacked explicit metadata;
+conflicting player names in nine sources were excluded in the coverage report.
+This is not complete coverage of every player's career, and does not relabel
+GRAET data as Swehockey. Legacy PDF/HTML sources still require their own identity
+proof and import runners. Generated SQL, coverage and cached data stay local.
