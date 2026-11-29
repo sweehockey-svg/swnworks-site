@@ -676,35 +676,258 @@
     return raw.startsWith('/') ? raw : `/${raw}`;
   }
 
-  async function loadArchiveSnapshot() {
-    const res = await fetch(`${cfg.supabaseUrl}/rest/v1/rpc/get_public_archive`, {
-      method: 'POST',
-      headers: { apikey: cfg.publishableKey, 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: '{}'
-    });
-    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-    return res.json();
+  // Route-scoped public data. Keep the existing renderers and URL structure,
+  // but load only the sections they need. The legacy full snapshot is not used.
+  const ARCHIVE_CACHE_MS = 5 * 60 * 1000;
+  const archiveSectionCache = new Map();
+  const archiveSectionPending = new Map();
+  const archiveRequestQueue = [];
+  let archiveRequestsActive = 0;
+  let archiveRouteSequence = 0;
+  let archiveSummary = null;
+
+  const ARCHIVE_GRAPH = ['bandCatalog','peopleCatalog','personNames','memberships','releaseBands','releaseMembers'];
+  const ARCHIVE_RELEASE_INDEX = ['bandCatalog','peopleCatalog','releaseCatalog','releaseBands','releaseMembers'];
+  const ARCHIVE_MEDIA = ['mediaItems','mediaLinks'];
+  const ARCHIVE_EVIDENCE = ['claims','claimSources','claimEntities','sources'];
+  const ARCHIVE_LARGE_SECTIONS = new Set(['bandDirectory','memberships','releaseCatalog','releaseMembers','sources']);
+
+  function archiveRoutePlan(path) {
+    const parts = path.split('/').filter(Boolean);
+    const page = parts[0] || '';
+    const slug = parts[1] || '';
+    if (!page) return {base:[...ARCHIVE_GRAPH,'releaseCatalog',...ARCHIVE_MEDIA,'mediaSources','summary']};
+    if (path === '/band') return {base:['bandDirectory']};
+    if (page === 'band' && slug) return {base:[...ARCHIVE_GRAPH,'releaseCatalog',...ARCHIVE_MEDIA,'relations'],type:'band',slug,detail:['bandRecord',...ARCHIVE_EVIDENCE]};
+    if (path === '/personer') return {base:[...ARCHIVE_GRAPH]};
+    if (page === 'person' && slug) return {base:[...ARCHIVE_GRAPH,'releaseCatalog',...ARCHIVE_MEDIA],type:'person',slug,detail:['personRecord',...ARCHIVE_EVIDENCE]};
+    if (path === '/utgavor') return {base:[...ARCHIVE_RELEASE_INDEX]};
+    if (page === 'utgava' && slug) return {base:['bandCatalog','releaseCatalog','releaseBands',...ARCHIVE_MEDIA],type:'release',slug,detail:['releaseRecord','releasePeople','releaseCredits',...ARCHIVE_EVIDENCE]};
+    if (page === 'sok') return {base:[...ARCHIVE_GRAPH,'releaseCatalog']};
+    if (page === 'videor') return {base:['bandCatalog','releaseCatalog','releaseBands',...ARCHIVE_MEDIA]};
+    if (path === '/tidslinje') return {base:[...ARCHIVE_RELEASE_INDEX,'timelineClaims','timelineClaimEntities']};
+    if (path === '/natverket') return {base:['bandCatalog','peopleCatalog','memberships','relations']};
+    if (path === '/kallor') return {base:['sources']};
+    if (page === 'kontakt' && slug) return {base:['bandDirectory']};
+    return {base:[]}; // Static about/contact and 404 pages make no archive request.
   }
 
-  async function load() {
-    let archiveLoaded = false;
-    try {
-      const snapshot = await loadArchiveSnapshot();
-      archiveLoaded = true;
-      Object.keys(state).forEach(key => state[key] = Array.isArray(snapshot?.[key]) ? snapshot[key] : []);
-      bandTimelineTrackCreditCache.clear();
-      try { const response=await fetch(`${cfg.supabaseUrl}/rest/v1/person_family_relations?select=person_a_id,person_b_id,relation_type,source_id,note`,{headers:{apikey:cfg.publishableKey,Accept:'application/json'}}); if(response.ok)state.familyRelations=await response.json(); } catch(error) { console.warn('Familjekopplingar kunde inte hämtas',error); }
-      syncLabel.textContent = `Live från arkivet · ${new Date().toLocaleTimeString('sv-SE', {hour:'2-digit', minute:'2-digit'})}`;
-      if (routePath() !== '/kontakt' || !$('.archive-contact-form')) renderRoute();
-    } catch (err) {
-      console.error(err);
-      syncLabel.textContent = archiveLoaded ? 'Kunde inte visa arkivet' : 'Kunde inte nå arkivet';
-      if (routePath() === '/kontakt') {
-        if (!$('.archive-contact-form')) renderRoute();
-        return;
-      }
-      app.innerHTML = `<section class="page page-narrow"><div class="error-box"><strong>${archiveLoaded ? 'Kunde inte visa arkivet.' : 'Kunde inte hämta arkivet.'}</strong><br>${archiveLoaded ? 'Ett fel uppstod när sidan skulle visas. Prova att ladda om.' : 'Kontrollera internetanslutningen och ladda om sidan.'}<span class="error-detail"> ${escapeHtml(err.message || '')}</span></div></section>`;
+  function archiveCacheKey(section,type,id) {
+    return section + '|' + (type || '') + '|' + (id || '');
+  }
+
+  function archiveCachedValue(section,type,id) {
+    const key = archiveCacheKey(section,type,id);
+    const entry = archiveSectionCache.get(key);
+    if (!entry || entry.expires <= Date.now()) {
+      if (entry) archiveSectionCache.delete(key);
+      return undefined;
     }
+    return entry.value;
+  }
+
+  function cachedArchiveSections(sections,type=null,id=null) {
+    const entries = sections.map(section => [section,archiveCachedValue(section,type,id)]);
+    return entries.every(([,value]) => value !== undefined) ? Object.fromEntries(entries) : null;
+  }
+
+  function cacheArchiveSection(section,type,id,value) {
+    const key = archiveCacheKey(section,type,id);
+    archiveSectionCache.delete(key);
+    archiveSectionCache.set(key,{value,expires:Date.now()+ARCHIVE_CACHE_MS});
+    // Bound the in-memory cache during long browsing sessions.
+    while (archiveSectionCache.size > 100) archiveSectionCache.delete(archiveSectionCache.keys().next().value);
+  }
+
+  function scheduleArchiveRequest(run) {
+    return new Promise((resolve,reject) => {
+      archiveRequestQueue.push({run,resolve,reject});
+      pumpArchiveRequests();
+    });
+  }
+
+  function pumpArchiveRequests() {
+    // At most two archive RPCs at a time; don't flood a small database.
+    while (archiveRequestsActive < 2 && archiveRequestQueue.length) {
+      const job = archiveRequestQueue.shift();
+      archiveRequestsActive++;
+      Promise.resolve().then(job.run).then(job.resolve,job.reject).finally(() => {
+        archiveRequestsActive--;
+        pumpArchiveRequests();
+      });
+    }
+  }
+
+  async function requestArchiveSections(sections,type,id) {
+    const res = await fetch(cfg.supabaseUrl + '/rest/v1/rpc/get_public_archive_sections', {
+      method:'POST',
+      headers:{apikey:cfg.publishableKey,'Content-Type':'application/json',Accept:'application/json'},
+      body:JSON.stringify({p_sections:sections,p_entity_type:type || null,p_entity_id:id || null})
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status + ' – ' + (await res.text()).slice(0,350));
+    const data = await res.json();
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Ogiltigt arkivsvar');
+    sections.forEach(section => {
+      const value = data[section];
+      const isObject = section === 'bandDirectory' || section === 'summary';
+      if (isObject ? !value || typeof value !== 'object' || Array.isArray(value) : !Array.isArray(value)) {
+        throw new Error('Arkivdelen saknas eller är ogiltig: ' + section);
+      }
+    });
+    sections.forEach(section => cacheArchiveSection(section,type,id,data[section]));
+    if (!id && sections.includes('releaseCatalog')) bandTimelineTrackCreditCache.clear();
+    return data;
+  }
+
+  function loadArchiveSections(sections,type=null,id=null) {
+    sections = [...new Set(sections)];
+    const missing = sections.filter(section => archiveCachedValue(section,type,id) === undefined
+      && !archiveSectionPending.has(archiveCacheKey(section,type,id)));
+    const groups = [];
+    let small = [];
+    function flush() { if (small.length) { groups.push(small); small=[]; } }
+    missing.forEach(section => {
+      if (ARCHIVE_LARGE_SECTIONS.has(section)) { flush(); groups.push([section]); }
+      else { small.push(section); if (small.length >= 4) flush(); }
+    });
+    flush();
+    groups.forEach(group => {
+      const request = scheduleArchiveRequest(() => requestArchiveSections(group,type,id));
+      group.forEach(section => {
+        const key = archiveCacheKey(section,type,id);
+        const pending = request.then(data => data[section]);
+        archiveSectionPending.set(key,pending);
+        // Remove failed and completed requests so a later visit can retry.
+        pending.then(() => archiveSectionPending.delete(key),() => archiveSectionPending.delete(key));
+      });
+    });
+    return Promise.all(sections.map(section => {
+      const value = archiveCachedValue(section,type,id);
+      return value !== undefined ? Promise.resolve(value) : archiveSectionPending.get(archiveCacheKey(section,type,id));
+    })).then(values => Object.fromEntries(sections.map((section,i) => [section,values[i]])));
+  }
+
+  function mergeArchiveRecord(rows,records) {
+    if (!records?.length) return rows;
+    const recordsById = new Map(records.map(row => [row.id,row]));
+    const merged = rows.map(row => recordsById.has(row.id) ? {...row,...recordsById.get(row.id)} : row);
+    const existing = new Set(rows.map(row => row.id));
+    return merged.concat(records.filter(row => !existing.has(row.id)));
+  }
+
+  function applyArchiveData(base,detail={}) {
+    const data = {...base,...detail};
+    if (data.bandDirectory) Object.assign(data,data.bandDirectory);
+    Object.keys(state).forEach(key => { state[key] = Array.isArray(data[key]) ? data[key] : []; });
+    const allBands = mergeArchiveRecord(data.bandCatalog || data.allBands || [],data.bandRecord);
+    state.allBands = allBands;
+    state.bands = allBands.filter(b => b.archive_scope === 'uppsala')
+      .sort((a,b) => (a.formed_year || 9999)-(b.formed_year || 9999) || a.canonical_name.localeCompare(b.canonical_name,'sv'));
+    state.relatedBands = allBands.filter(b => b.archive_scope !== 'uppsala');
+    state.uppsalaBandIds = state.bands.map(b => b.id);
+    state.people = mergeArchiveRecord(data.releasePeople || data.peopleCatalog || data.people || [],data.personRecord);
+    state.releases = mergeArchiveRecord(data.releaseCatalog || data.releases || [],data.releaseRecord);
+    state.releaseMembers = data.releaseCredits || data.releaseMembers || [];
+    state.claims = data.timelineClaims || data.claims || [];
+    state.claimEntities = data.timelineClaimEntities || data.claimEntities || [];
+    state.sources = data.sources || data.mediaSources || [];
+    archiveSummary = data.summary || null;
+  }
+
+  function findArchiveRouteEntity(plan) {
+    if (plan.type === 'band') return findBand(plan.slug);
+    if (plan.type === 'person') return findPerson(plan.slug);
+    if (plan.type === 'release') return findRelease(plan.slug);
+    return null;
+  }
+
+  async function loadArchiveFamilyRelations(personId) {
+    const cached = archiveCachedValue('familyRelations','person',personId);
+    if (cached !== undefined) return cached;
+    try {
+      const filter = '(person_a_id.eq.' + personId + ',person_b_id.eq.' + personId + ')';
+      const url = cfg.supabaseUrl + '/rest/v1/person_family_relations?select=person_a_id,person_b_id,relation_type,source_id,note&or=' + encodeURIComponent(filter);
+      const response = await fetch(url,{headers:{apikey:cfg.publishableKey,Accept:'application/json'}});
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const rows = await response.json();
+      if (!Array.isArray(rows)) throw new Error('Ogiltigt svar');
+      cacheArchiveSection('familyRelations','person',personId,rows);
+      return rows;
+    } catch (error) {
+      console.warn('Familjekopplingar kunde inte hämtas',error);
+      return [];
+    }
+  }
+
+  function renderRoute() {
+    const path = routePath();
+    const sequence = ++archiveRouteSequence;
+    const plan = archiveRoutePlan(path);
+    const isCurrent = () => sequence === archiveRouteSequence && path === routePath();
+    let loadingShown = false;
+    let dataLoaded = false;
+
+    function showLoading() {
+      if (!isCurrent() || loadingShown) return;
+      loadingShown=true;
+      updateNav(path);
+      closeNavGroups();
+      $('#site-nav')?.classList.remove('open');
+      $('.nav-toggle')?.setAttribute('aria-expanded','false');
+      syncLabel.textContent = 'Hämtar sidans uppgifter…';
+      app.innerHTML = '<section class="page-loading"><div class="section-kicker">UPPSALA HÅRDROCKSARKIV</div><h1>Hämtar sidans uppgifter…</h1></section>';
+    }
+
+    function fail(error) {
+      if (!isCurrent()) return;
+      console.error(error);
+      syncLabel.textContent = dataLoaded ? 'Kunde inte visa arkivet' : 'Kunde inte nå arkivet';
+      app.innerHTML = '<section class="page page-narrow"><div class="error-box"><strong>'
+        + (dataLoaded ? 'Kunde inte visa arkivet.' : 'Kunde inte hämta sidans uppgifter.')
+        + '</strong><br>Försök igen. <span class="error-detail">' + escapeHtml(error.message || '')
+        + '</span><p><button class="button button-dark" id="archive-retry" type="button">Försök igen</button></p></div></section>';
+      $('#archive-retry')?.addEventListener('click',renderRoute);
+    }
+
+    function commit(base,detail={}) {
+      if (!isCurrent()) return;
+      applyArchiveData(base,detail);
+      dataLoaded = true;
+      renderLoadedRoute(path);
+      syncLabel.textContent = plan.base.length
+        ? 'Live från arkivet · ' + new Date().toLocaleTimeString('sv-SE',{hour:'2-digit',minute:'2-digit'})
+        : 'Uppsala Hårdrocksarkiv';
+    }
+
+    function finishBase(base) {
+      if (!isCurrent()) return;
+      if (!plan.type) return commit(base);
+      applyArchiveData(base);
+      const entity = findArchiveRouteEntity(plan);
+      if (!entity) return commit(base);
+      const detail = cachedArchiveSections(plan.detail,plan.type,entity.id);
+      const family = plan.type === 'person'
+        ? archiveCachedValue('familyRelations','person',entity.id) : [];
+      if (detail && family !== undefined) return commit(base,{...detail,familyRelations:family});
+      showLoading();
+      return Promise.all([
+        detail ? Promise.resolve(detail) : loadArchiveSections(plan.detail,plan.type,entity.id),
+        plan.type === 'person' ? loadArchiveFamilyRelations(entity.id) : Promise.resolve([])
+      ]).then(([details,familyRelations]) => commit(base,{...details,familyRelations}));
+    }
+
+    // Render immediately when cached (including the search input on mobile).
+    // Only missing sections are requested; outdated navigation cannot overwrite a later page.
+    try {
+      const cached = cachedArchiveSections(plan.base);
+      if (cached) {
+        const result = finishBase(cached);
+        if (result && typeof result.catch === 'function') result.catch(fail);
+      } else {
+        showLoading();
+        loadArchiveSections(plan.base).then(finishBase).catch(fail);
+      }
+    } catch (error) { fail(error); }
   }
 
   function bandName(id) { return bandsById().get(id)?.canonical_name || 'Okänt band'; }
@@ -2108,7 +2331,7 @@
     const archiveBands = uppsalaBands();
     const earlyBands = [...archiveBands].sort((a,b) => (a.formed_year || 9999) - (b.formed_year || 9999)).slice(0, 6);
     const recentReleases = [...state.releases].sort((a,b) => (a.release_year || 9999) - (b.release_year || 9999)).slice(0, 6);
-    const counts = state.claims.reduce((acc,c) => ((acc[c.status] = (acc[c.status] || 0) + 1), acc), {});
+    const counts = archiveSummary?.claimCounts || state.claims.reduce((acc,c) => ((acc[c.status] = (acc[c.status] || 0) + 1), acc), {});
 
     app.innerHTML = `
       <section class="hero home-hero">
@@ -2122,7 +2345,7 @@
             <div><strong>${archiveBands.length}</strong><span>Uppsala-band</span></div>
             <div><strong>${uppsalaPeople().length}</strong><span>personer</span></div>
             <div><strong>${state.releases.length}</strong><span>utgåvor</span></div>
-            <div><strong>${state.sources.length}</strong><span>källor</span></div>
+            <div><strong>${archiveSummary?.sourceCount ?? state.sources.length}</strong><span>källor</span></div>
           </div>
         </div>
       </section>
@@ -2143,7 +2366,7 @@
         <div class="confidence-strip">
           <div class="confidence-card"><strong class="verified">${counts.confirmed || 0}</strong><span>bekräftade uppgifter</span></div>
           <div class="confidence-card"><strong>${counts.probable || 0}</strong><span>troliga uppgifter</span></div>
-          <div class="confidence-card"><strong>${state.claims.length}</strong><span>källkopplade uppgifter</span></div>
+          <div class="confidence-card"><strong>${archiveSummary?.claimCount ?? state.claims.length}</strong><span>källkopplade uppgifter</span></div>
         </div>
       </section>
 
@@ -4696,8 +4919,7 @@
     $$('#site-nav .nav-group').forEach(group => group.classList.toggle('active', Boolean(group.querySelector('a.active'))));
   }
 
-  function renderRoute() {
-    const path = routePath();
+  function renderLoadedRoute(path) {
     updateNav(path);
     closeNavGroups();
     $('#site-nav')?.classList.remove('open');
@@ -4748,8 +4970,7 @@
   window.addEventListener('hashchange', renderRoute);
   bindNavigation();
   if (!location.hash) history.replaceState(null,'','#/');
-  if (routePath() === '/kontakt') renderRoute();
-  load();
+  renderRoute();
 })();
 
 
