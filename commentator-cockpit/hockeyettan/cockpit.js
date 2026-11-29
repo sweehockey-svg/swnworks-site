@@ -3623,6 +3623,7 @@
   }
   function mergePlayerHistory(items,graet){
     const rows=items.map(item=>({...item,sources:[...item.sources],graetSupplements:[]}));
+    const primaryClubs=new Map(items.map(item=>[historyClubKey(item.club),item.club]));
     for(const entry of graet?.rows||[]){
       const family=historyCompetitionKey(entry.league),clubKey=historyClubKey(entry.team);
       let row=rows.find(item=>item.season===entry.season&&historyClubKey(item.club)===clubKey);
@@ -3639,7 +3640,7 @@
           const url=safeHistoryUrl(source.source_url);
           return !url||new URL(url).hostname==='stats.swehockey.se'||source.statistics||historyCompetitionKey(source.league)!==family;
         });
-      }else{row={season:entry.season,club:entry.team,sources:[],graetSupplements:[]};rows.push(row);}
+      }else{const club=primaryClubs.get(clubKey)||(clubKey==='ifkarbogaik'?'IFK Arboga IK':entry.team);row={season:entry.season,club,sources:[],graetSupplements:[]};rows.push(row);}
       row.graetSupplements.push({...entry,profileUrl:graet.profileUrl});
     }
     return rows.sort((a,b)=>b.season.localeCompare(a.season));
