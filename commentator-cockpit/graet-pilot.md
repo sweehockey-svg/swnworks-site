@@ -1,41 +1,34 @@
-# GRAET history pilot
+# GRAET on-demand history integration
 
-Permission: Tomas's email supplied by Eric on 2026-11-29 permits free pilot use,
-profile-linked "Data: GRAET" attribution, caching and moderate on-demand API
-requests. No bulk database copy, redistribution, training or fine-tuning. Renew
-the agreement before commercial use or expansion beyond the agreed pilot.
+Tomas's email supplied by Eric on 2026-11-29 permits free pilot use, profile-linked
+"Data: GRAET" attribution, caching and moderate on-demand API requests. No bulk
+copy, redistribution, training or fine-tuning. Renew the agreement before
+commercial use or expansion beyond the agreed pilot.
 
-The initial UI integration has exactly two manually reviewed internal UUID links:
-Viggo Nordström -> viggo-nordstrom (2003), and Roman Semjonov ->
-romans-semjonovs (1994). Roman's alternative roman-semjonov profile contains
-only a current-season row. The fuller profile overlaps his verified Swedish
-club history and is labelled by its GRAET name in the interface; there is no
-automatic name-only profile selection. Public API DOB precision is birth year.
+Opening a player's history tab resolves a GRAET profile from the internal player
+registry's display name, birth year and current team. It requests at most five
+search candidates, never paginates, and accepts exactly one matching candidate.
+Names are accent/case/punctuation normalized; spelling variants are not guessed. The reviewed Väsby IK HK / Väsby IK club
+alias is recognized for both identity and history deduplication.
+A missing birth year/team, multiple matches, or a paginated search is skipped.
+The name and team from a rendered lineup alone cannot establish identity.
 
-Opening one of these players' history tabs requests only that profile and its
-stats. The canonical profile URL, slug, name and birth year must match the
-reviewed mapping before display. Values and duplicate season/team/league keys
-are validated. Requests time out after 12 seconds and simultaneous opens reuse
-one in-flight request. A sessionStorage cache lasts one hour, then refreshes from
-the API. No cache falls back to expired data on errors. These public responses
-are not written to Supabase or committed as data fixtures.
+Two previously reviewed links remain explicit exceptions: Viggo Nordström ->
+viggo-nordstrom (2003) and Roman Semjonov -> romans-semjonovs (1994). The latter
+is the fuller alternative spelling; there is no generic transliteration fallback.
 
-The REST API permits CORS from the Cockpit origin. No credentials or service
-keys are sent to GRAET. The section remains separate from Swehockey because the
-API does not expose regular/postseason splits or plus/minus. Nothing is added
-to existing Swedish totals. Every displayed section has profile attribution,
-and every expanded row links back with "Data: GRAET".
+Successful matches fetch only that public profile and its statistics. Slug,
+canonical profile URL, name and birth year are validated again. Session caches
+for search and history last one hour; unmatched searches are cached too. In-flight
+requests coalesce and time out after 12 seconds. No expired-data fallback and no
+bulk refresh exist. No GRAET data or player links are written to Supabase.
 
-Scope: history display only. No AI-context integration is included in this
-change. Tests: node --test tests/cockpit-graet-history.test.cjs
+The REST API allows browser CORS and receives no Cockpit credentials. Swehockey
+remains primary for each season/club/competition with numeric statistics. GRAET
+fills missing competitions and numeric gaps without mixing its season totals
+into Swehockey's stage totals. Goalies have separate GAA/save%/shutout columns.
+Every GRAET contribution has a visible profile-linked attribution. Former
+foreign roster-only sources remain in the database as fallback evidence.
 
-
-2026-11-29 merged history view: Swehockey numeric records take precedence for
-an existing season, normalized club and competition. GRAET fills missing
-competitions or statistics-free roster rows; it never changes existing Swehockey
-numbers or fills individual fields with incomparable season totals. Junior
-Allsvenskan and regional competitions remain distinct. Reviewed team suffixes
-J20/J18/16U/SHL are normalized for display matching; no fuzzy matching is used.
-Superseded foreign roster-only sources are hidden only in the successful merged
-view, not deleted from the database. On API failure original evidence remains.
-Every GRAET contribution has visible profile-linked attribution on its row.
+This change covers history display, not AI context. Tests:
+node --test tests/cockpit-graet-history.test.cjs tests/cockpit-history-sources.test.cjs
