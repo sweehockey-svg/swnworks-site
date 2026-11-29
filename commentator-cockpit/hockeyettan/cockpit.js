@@ -3609,8 +3609,24 @@
       }
       get(key).sources.push(source);
     }
+    // Generic junior playoff headings belong with the sole verified junior
+    // regular competition, not in an extra zero-valued league row.
+    for(const [key,group] of [...groups]){
+      if(!/^U(16|18|20)$/.test(key)||!group.sources.some(source=>source.statistics))continue;
+      const numeric=group.sources.filter(source=>source.statistics);
+      if(!numeric.every(source=>(source.statistics.entries||[source.statistics]).every(stat=>stat.phase==='playoffs')))continue;
+      const candidates=[...groups.keys()].filter(other=>other!==key&&other.startsWith(key+' ')&&groups.get(other).sources.some(source=>source.statistics));
+      if(candidates.length===1){get(candidates[0]).sources.push(...group.sources);groups.delete(key);}
+    }
     for(const supplement of item.graetSupplements||[])get(historyCompetitionKey(supplement.league)).graetSupplements.push(supplement);
-    return [...groups.values()];
+    const numericGroups=[...groups.values()].filter(group=>group.sources.some(source=>source.statistics));
+    const graets=[...groups.values()].filter(group=>group.graetSupplements.length);
+    if(!numericGroups.length&&graets.length===1){
+      for(const [key,group] of [...groups]){
+        if(group!==graets[0]&&!group.graetSupplements.length){graets[0].sources.push(...group.sources);groups.delete(key);}
+      }
+    }
+    return [...groups.entries()].map(([key,group])=>({...group,displayCompetition:/^U18 /.test(key)?key:undefined}));
   }
   function mergedPlayerHistoryHtml(items,graet){
     return mergePlayerHistory(items,graet).flatMap(splitHistoryCompetitions).map(rosterHistoryRowHtml).join('');
@@ -3699,7 +3715,7 @@
     const statistics=historyStatisticsHtml(item.sources)+supplements.map(entry=>graetStatisticsHtml(entry)).join('');
     const total=historyTotalsText(item.sources);
     const groups=historyTotalsGroups(item.sources);
-    const competition=[...new Set([...groups.map(group=>group.family),...supplements.map(entry=>entry.league)])].join(' / ')||leagues.join(' · ')||'Klubbregistrering';
+    const competition=item.displayCompetition||[...new Set([...groups.map(group=>group.family),...supplements.map(entry=>entry.league)])].join(' / ')||leagues.join(' · ')||'Klubbregistrering';
     return '<details class="player-card-game player-history-collapse"><summary title="Totalt i inläst underlag. Öppna för seriedelar och källor."><strong>'+esc(item.season)+' · '+esc(item.club)+'</strong><span class="history-summary-league">'+esc(competition)+'</span><span class="history-summary-stats">'+(historySummaryHtml(item.sources)+supplements.map(graetSummaryHtml).join('')||(statistics?'Visa statistik':''))+'</span><b class="history-summary-arrow" aria-hidden="true">▾</b></summary><div class="player-history-body">'+(total?'<small>Totalt i inläst underlag · olika ligor och åldersklasser hålls isär.</small>':'')+
       statistics+(sources.size?'<details class="player-history-sources"><summary>Visa källor · '+sources.size+'</summary><div>'+Array.from(sources.entries()).map(([url,source],index)=>'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Källa '+(index+1)+(url.includes('/Teams/Info/PlayersByTeam/')?' · Säsongsstatistik':url.includes('/Game/Reports/OfficialLineup/')?' · Officiell laguppställning':new URL(url).hostname==='stats.swehockey.se'?' · Truppregistrering':' · Officiellt klubbregister')+(source.league?' · '+esc(source.league):'')+'</a>').join('')+'</div></details>':'')+'</div></details>';
   }
