@@ -3597,8 +3597,23 @@
     const fields=[['gamesPlayed','M'],['goals','Mål'],['assists','Assist'],['points','Poäng'],['penaltyMinutes','Utv.min']];
     return '<div class="player-history-statistics"><a href="'+esc(row.profileUrl)+'" target="_blank" rel="noopener noreferrer">Data: GRAET</a><table class="player-history-statistics-table"><thead><tr><th scope="col">Tävling / seriedel</th>'+fields.map(([,label])=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody><tr><td>'+esc(row.league)+' · Säsong totalt</td>'+fields.map(([field])=>'<td>'+esc(row[field]??'–')+'</td>').join('')+'</tr></tbody></table><p>Säsongsvärden enligt GRAET; uppdelning i grundserie/slutspel saknas. Summeras inte med Swehockey.</p></div>';
   }
+  function splitHistoryCompetitions(item){
+    const groups=new Map();
+    const get=key=>{if(!groups.has(key))groups.set(key,{...item,sources:[],graetSupplements:[]});return groups.get(key);};
+    for(const source of item.sources.filter(source=>source.statistics))get(historyCompetitionKey(source.league)).sources.push(source);
+    for(const source of item.sources.filter(source=>!source.statistics)){
+      let key=historyCompetitionKey(source.league);
+      if(!groups.has(key)&&/^U(16|18|20)$/.test(key)){
+        const related=[...groups.keys()].filter(value=>value.startsWith(key));
+        if(related.length===1)key=related[0];
+      }
+      get(key).sources.push(source);
+    }
+    for(const supplement of item.graetSupplements||[])get(historyCompetitionKey(supplement.league)).graetSupplements.push(supplement);
+    return [...groups.values()];
+  }
   function mergedPlayerHistoryHtml(items,graet){
-    return mergePlayerHistory(items,graet).map(rosterHistoryRowHtml).join('');
+    return mergePlayerHistory(items,graet).flatMap(splitHistoryCompetitions).map(rosterHistoryRowHtml).join('');
   }
   async function bindGraetPlayerHistory(row,section,current,items=[],list=null){
     try{
