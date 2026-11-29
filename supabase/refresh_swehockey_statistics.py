@@ -8,10 +8,12 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from import_swehockey_statistics import source_metadata,roster_identity_index,build_sql,parse_statistics
 from validate_swehockey_history import RosterValidator
+from swehockey_historical_identity import load_profiles
 
 def run():
     p=argparse.ArgumentParser()
     p.add_argument('players');p.add_argument('--rosters',nargs='+',required=True)
+    p.add_argument('--identity-profiles',help='Reviewed official historical-profile manifest for missing roster identities')
     p.add_argument('--output-dir',required=True);p.add_argument('--limit',type=int,default=1000)
     a=p.parse_args();out=Path(a.output_dir);out.mkdir(exist_ok=True)
     paths={};pages={};metadata={};report={'sources':[],'failures':[],'skipped_metadata':[]}
@@ -45,6 +47,7 @@ def run():
         if not identity_rows.get(cid,set()) <= validator.rows:
             raise ValueError(f'Independent identity validation failed: {cid}')
     players=json.loads(Path(a.players).read_text(encoding='utf-8-sig'))
+    profiles=load_profiles(players,a.identity_profiles) if a.identity_profiles else {}
     statements=[]
     selected=sorted(metadata,key=lambda cid:(metadata[cid][0],cid),reverse=True)[:a.limit]
     for n,cid in enumerate(selected):
@@ -59,7 +62,7 @@ def run():
                 time.sleep(.5)
             season,title,phase=source_metadata(page)
             if season!=metadata[cid][0]:raise ValueError('Statistics and roster seasons differ')
-            rows=list(parse_statistics(page));sql=build_sql(players,page,cid,phase,identities)
+            rows=list(parse_statistics(page));sql=build_sql(players,page,cid,phase,identities,profiles)
             statements.extend(sql.splitlines())
             report['sources'].append({'competition':cid,'season':season,'title':title,'phase':phase,'source_rows':len(rows),'candidate_rows':len(sql.splitlines())})
             print(f'{n+1}/{len(selected)} {cid} {season} {title}: {len(sql.splitlines())}',flush=True)

@@ -114,3 +114,85 @@ covers Roman only; it is not a completed refresh for every registered player.
 Unmatched or ambiguous names are filtered before role merging, so conflicting
 same-role rows for an unrelated player cannot abort a verified player's import.
 Conflicting same-role rows for a selected player still fail explicitly.
+
+### Repaired archive navigation and older identity sources (2026-11-29)
+
+The roster runner now follows the selected season's schedule navigation when
+an aggregate competition ID has no readable TeamRoster page. Regional siblings
+are queued before other seasons. Navigation-only pages are listed separately
+in coverage, never imported as player evidence. `--limit` remains a real bound;
+a nonzero `remaining_pages` means the run is not complete.
+
+`refresh_swehockey_statistics.py` now accepts `--identity-profiles MANIFEST`.
+Each manifest item has `player_id`, `path` (UTF-8 saved HTML, relative to the
+manifest), and `source_url` for an official historical `playerInfo_div.asp`
+profile. The exact normalized name and full DOB must agree with the registry.
+A historical profile can establish identity only for a club/season explicitly
+listed in its career table; it cannot validate arbitrary past years. Historical
+name/DOB collisions remain rejected. The guarded bulk packer preserves this
+identity method and registry-name/DOB guards.
+
+Legacy birthdates like `94//1/7/8/` and `00//2/3/24/` are parsed explicitly as
+1994-07-08 and 2000-03-24; unsupported or impossible dates fail, rather than
+falling back to a birth year or a name guess.
+
+Install the pinned PDF reader with:
+`python -m pip install -r supabase/requirements-history.txt`
+
+The new `import_swehockey_archive.py` reads a saved official PDF index and
+selects only explicitly requested series. Its table parser reads actual PDF
+word coordinates, matches published column headings, distinguishes GPI from GP,
+preserves zero/missing values and validates points. Input PDFs remain local;
+coverage includes source URLs, SHA-256 hashes and rejected identity candidates.
+For example:
+
+```
+python supabase/import_swehockey_archive.py players.json --identity-profiles profiles.json --archive-index archive-1112.html --archive-base https://historical.stats.swehockey.se/1112/pdf/ --series J18Vastra,J18Vastrav --pdf-dir pdf-cache --output archive.sql
+```
+
+The new `import_swehockey_legacy_html.py PLAYERS MANIFEST --output SQL` supports
+older static HTML team reports, whose column headers are outside table rows.
+The manifest names `roster_path`, `statistics_path`, `roster_url`, `source_url`,
+`season`, `league` and `phase`. Both official reports must belong to the same
+archive folder and explicitly name the same team. A roster full DOB and name
+must uniquely match the player registry before any numeric row can be imported.
+This handles sources such as TV-Pucken 2009 without inventing DOBs or summing
+individual match reports.
+
+Both runners generate reviewable SQL and coverage only; they never connect to
+or write to the database. The source CHECK now additionally permits official
+historical `YYYY/pdf/SERIES/Players.pdf` and `YYYY/html/SERIES/pageNNNN.html`
+reports. Existing RLS, grants and write policies were not changed. The migration
+filenames match the versions returned by the applied remote migrations.
+
+Verified production repair for Roman: 2011/12 senior Arboga 10 GP, 1 G, 0 A;
+2011/12 Arboga J18 33 GP, 32 G, 26 A, 58 P; 2009/10 Västmanland TV-Pucken
+8 GP, 2 G, 5 A, 7 P. The UI treats these as primary Swehockey evidence and
+replaces equivalent GRAET rows without double counting. Two J18 PDF pages were
+also rendered and/or checked against their numeric rows before import.
+
+Remaining scope: the Region Väst 2010/11 archive's J18 Div.1 links currently
+lead to a 404 and its menu exposes no player-statistics link. The 2008–2010
+lower junior divisions and 2010/11 senior gap have not been asserted complete
+or filled from GRAET under a Swehockey label. They remain visibly attributed to
+GRAET until an accessible official source and identity proof are available.
+There is no scheduled or on-open full Swehockey crawl in this change.
+
+Historical identity lookup can also be generated from saved official alphabetical
+indexes, without hand-writing player links:
+
+```
+python supabase/swehockey_historical_identity.py selected-players.json --indexes official-index-S.html --output-dir identity-cache --limit 25
+```
+
+Only unique exact normalized name + full DOB index matches are followed. Each
+resulting profile is rechecked before it is included in `profiles.json`; the
+coverage file lists unresolved players, collisions, failures and bounded work
+remaining. It does not crawl unknown player profiles. The generated manifest
+can be passed directly to the refreshed statistics or PDF archive runner.
+
+TV-Pucken's all-rounds report uses `phase: tournament_total`, displayed as
+"Turnering totalt", so it is not incorrectly labelled as a regular-season-only
+round. The actual repair used all three supported command-line paths and a
+read-after-write database check. Five new source records cover three club/
+competition seasons. No full reimport of every registered player was performed.

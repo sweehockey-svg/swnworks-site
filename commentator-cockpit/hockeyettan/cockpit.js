@@ -3496,6 +3496,13 @@
   function safeHistoryUrl(value){
     try{const url=new URL(value);return ['https:','http:'].includes(url.protocol)&&!url.username&&!url.password?url.href:null;}catch{return null;}
   }
+  function isSwehockeyStatisticsUrl(value){
+    const url=safeHistoryUrl(value);
+    if(!url)return false;
+    const parsed=new URL(url);
+    if(parsed.protocol!=='https:')return false;
+    return parsed.hostname==='stats.swehockey.se'&&/^\/Teams\/Info\/PlayersByTeam\/\d+$/.test(parsed.pathname)||parsed.hostname==='historical.stats.swehockey.se'&&/^\/\d{4}\/(?:pdf\/[A-Za-z0-9_-]+\/Players\.pdf|html\/[A-Za-z0-9_-]+\/page\d{4}\.html)$/.test(parsed.pathname);
+  }
   // Manually reviewed pilot links. Never guess a profile from a name alone.
   const GRAET_HISTORY_PILOT={
     '3b932414-906a-44d3-9779-81329fbc3039':{slug:'viggo-nordstrom',name:'Viggo Nordström',birthYear:2003},
@@ -3623,7 +3630,7 @@
         const covered=row.sources.some(source=>{
           const url=safeHistoryUrl(source.source_url);
           const stats=source.statistics?.entries||[source.statistics];
-          return url&&new URL(url).hostname==='stats.swehockey.se'&&historyCompetitionKey(source.league)===family&&stats.some(stat=>stat&&Number.isInteger(stat.games));
+          return isSwehockeyStatisticsUrl(url)&&historyCompetitionKey(source.league)===family&&stats.some(stat=>stat&&Number.isInteger(stat.games));
         });
         if(covered)continue;
         // Hide superseded foreign roster-only evidence in the merged view.
@@ -3702,7 +3709,7 @@
       const fields=goalie?['games','save_percentage','goals_against_average','saves','goals_against']:['games','goals','assists','points','penalty_minutes','plus_minus'];
       const labels=goalie?['M (spelat)','Räddn.%','GAA','Räddningar','Insläppta']:['M','Mål','Assist','Poäng','Utv.min','+/−'];
       return '<table class="player-history-statistics-table">'+(goalie?'<caption>Målvaktsstatistik</caption>':'')+'<thead><tr><th scope="col">Tävling / seriedel</th>'+labels.map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody>'+group.map(source=>{
-        const s=source.statistics,phase={regular:'Grundserie',playoffs:'Slutspel',qualification:'Kval'}[s.phase]||'Seriedel';
+        const s=source.statistics,phase={regular:'Grundserie',playoffs:'Slutspel',qualification:'Kval',tournament_total:'Turnering totalt'}[s.phase]||'Seriedel';
         return '<tr><td>'+esc(source.league)+' · '+phase+'</td>'+fields.map(field=>'<td>'+esc(typeof s[field]==='number'&&Number.isFinite(s[field])?s[field]:'–')+'</td>').join('')+'</tr>';
       }).join('')+'</tbody></table>';
     }).join('')+'</div>';
@@ -3710,11 +3717,11 @@
   function historyTotalsGroups(sources){
     const groups=new Map(),seen=new Set();
     for(const source of sources){
-      if(!safeHistoryUrl(source.source_url)||!source.source_url.includes('/Teams/Info/PlayersByTeam/'))continue;
+      if(!isSwehockeyStatisticsUrl(source.source_url))continue;
       const league=String(source.league||'');
       const family=/U20|J20|SuperElit/i.test(league)?'U20':/U18|J18/i.test(league)?'U18':/U16|J16/i.test(league)?'U16':/SHL|Elitserien/i.test(league)?'SHL':/Hockeyettan|Allettan/i.test(league)?'Hockeyettan':/HockeyAllsvenskan|Allsvenskan/i.test(league)?'Hockeyallsvenskan':league;
       for(const stat of source.statistics?.entries||[source.statistics]){
-        if(!stat||!['regular','playoffs','qualification'].includes(stat.phase))continue;
+        if(!stat||!['regular','playoffs','qualification','tournament_total'].includes(stat.phase))continue;
         const kind=stat.kind==='goalie'?'goalie':'skater',identity=source.source_url+'|'+kind;
         if(seen.has(identity))continue;
         seen.add(identity);
@@ -3768,7 +3775,7 @@
     const groups=historyTotalsGroups(item.sources);
     const competition=item.displayCompetition||[...new Set([...groups.map(group=>group.family),...supplements.map(entry=>entry.league)])].join(' / ')||leagues.join(' · ')||'Klubbregistrering';
     return '<details class="player-card-game player-history-collapse"><summary title="Totalt i inläst underlag. Öppna för seriedelar och källor."><strong>'+esc(item.season)+' · '+esc(item.club)+'</strong><span class="history-summary-league">'+esc(competition)+'</span><span class="history-summary-stats">'+(historySummaryHtml(item.sources)+supplements.map(graetSummaryHtml).join('')||(statistics?'Visa statistik':''))+'</span><b class="history-summary-arrow" aria-hidden="true">▾</b></summary><div class="player-history-body">'+(total?'<small>Totalt i inläst underlag · olika ligor och åldersklasser hålls isär.</small>':'')+
-      statistics+(sources.size?'<details class="player-history-sources"><summary>Visa källor · '+sources.size+'</summary><div>'+Array.from(sources.entries()).map(([url,source],index)=>'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Källa '+(index+1)+(url.includes('/Teams/Info/PlayersByTeam/')?' · Säsongsstatistik':url.includes('/Game/Reports/OfficialLineup/')?' · Officiell laguppställning':new URL(url).hostname==='stats.swehockey.se'?' · Truppregistrering':' · Officiellt klubbregister')+(source.league?' · '+esc(source.league):'')+'</a>').join('')+'</div></details>':'')+'</div></details>';
+      statistics+(sources.size?'<details class="player-history-sources"><summary>Visa källor · '+sources.size+'</summary><div>'+Array.from(sources.entries()).map(([url,source],index)=>'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Källa '+(index+1)+(new URL(url).hostname==='historical.stats.swehockey.se'?' · Swehockeys statistikarkiv':url.includes('/Teams/Info/PlayersByTeam/')?' · Säsongsstatistik':url.includes('/Game/Reports/OfficialLineup/')?' · Officiell laguppställning':new URL(url).hostname==='stats.swehockey.se'?' · Truppregistrering':' · Officiellt klubbregister')+(source.league?' · '+esc(source.league):'')+'</a>').join('')+'</div></details>':'')+'</div></details>';
   }
   async function bindPlayerHistory(row){
     const request=++playerHistoryRequest,ownerId=state.authUser?.id,container=playerCardDialog.querySelector('#playerHistory');

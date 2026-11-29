@@ -7,6 +7,7 @@ Unknown/ambiguous names and goalkeepers are skipped. Never sum competitions.
 import argparse, collections, json, re
 from pathlib import Path
 from import_swehockey_history import clean, key, quote, parse_roster
+from swehockey_historical_identity import profile_witness
 
 def merge_statistics(first, second):
     entries={}
@@ -84,7 +85,7 @@ def parse_statistics(page):
             raise ValueError('Points do not equal goals plus assists')
         yield club, values['Name'], stats
 
-def build_sql(players, page, competition, phase, identity_index=None):
+def build_sql(players, page, competition, phase, identity_index=None, historical_profiles=None):
     heading = re.search(r'<h1\b[^>]*>(.*?)</h1>', page, re.S | re.I)
     label = re.search(r'<label>\s*(\d{4}-\d{2})\s*-\s*(.*?)</label>', page, re.S)
     if heading:
@@ -117,8 +118,15 @@ def build_sql(players, page, competition, phase, identity_index=None):
         player = matches[0]
         stats['phase'] = phase
         condition = ' and h.club='+quote(club)+' and h.season='+quote(season)+" and h.statistics is null"
-        if identity_index is not None:
-            witness = identity_witness(identity_index,player,name,season)
+        witness = identity_witness(identity_index,player,name,season) if identity_index is not None else None
+        collision = identity_index is not None and identity_index.get(key(name)) and {row['birth_date'] for row in identity_index[key(name)]}!={player['birth_date']}
+        historical = profile_witness(historical_profiles,player,name,season,club) if not witness and not collision else None
+        if historical:
+            stats['identity_source_url']=historical['source_url']
+            stats['identity_method']='official_historical_profile_same_club_season_birth_date'
+            stats['identity_player_name']=player['display_name']
+            condition=' and p.display_name='+quote(player['display_name'])
+        elif identity_index is not None:
             if not witness: continue
             stats['identity_source_url']=witness['source_url']
             stats['identity_method']='unique_historical_name_and_same_season_birth_date'

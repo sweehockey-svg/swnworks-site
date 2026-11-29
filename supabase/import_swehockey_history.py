@@ -50,6 +50,29 @@ def load_roster_page(cached_page, url, *, cached_only=False, refresh=False, cach
 def quote(value):
     return "'" + str(value).replace("'", "''") + "'"
 
+def discover_competitions(page, min_year=1990, max_year=2026):
+    """Use only season-local navigation; parent seasons may have no rosters."""
+    start, end = page.find('onchange="doNavigate(this)"'), page.find('id="RefreshContent"')
+    if start < 0 or end <= start:
+        return []
+    local = page[start:end]
+    ids = [int(cid) for cid in re.findall(r'/ScheduleAndResults/Overview/(\d+)', local)]
+    ids += [int(cid) for cid, year in re.findall(r'<option[^>]*value="/ScheduleAndResults/[^/]+/(\d+)"[^>]*>\s*(\d{4})-\d{2}', local) if min_year <= int(year) <= max_year]
+    return list(dict.fromkeys(ids))
+
+def load_navigation_page(competition, cache, cached_only=False):
+    path = cache / f'{competition}.navigation.html'
+    if cached_only:
+        return path.read_text(encoding='utf-8')
+    request = urllib.request.Request(f'https://stats.swehockey.se/ScheduleAndResults/Schedule/{competition}', headers={'User-Agent':'SWNWORKS source-linked hockey history import'})
+    with urllib.request.urlopen(request, timeout=20) as response:
+        page = response.read().decode('utf-8')
+    if not discover_competitions(page):
+        raise ValueError('No season-local archive navigation')
+    path.write_text(page, encoding='utf-8')
+    time.sleep(.35)
+    return page
+
 def run():
     parser = argparse.ArgumentParser()
     parser.add_argument('players')
@@ -74,7 +97,7 @@ def run():
     queue = collections.deque([int(value) for value in args.seeds.split(',')] if args.seeds else defaults)
     if args.cached_only:
         queue = collections.deque(sorted(int(p.stem) for p in cache.glob('*.html') if p.stem.isdigit()))
-    seen, records, failures = set(), {}, []
+    seen, records, failures, navigation_only = set(), {}, [], []
     while queue and (args.cached_only or len(seen) < args.limit):
         competition = queue.popleft()
         if competition in seen:
@@ -83,17 +106,20 @@ def run():
         url = f'https://stats.swehockey.se/Teams/Info/TeamRoster/{competition}'
         try:
             cached_page = cache / f'{competition}.html'
-            page = load_roster_page(cached_page, url, cached_only=args.cached_only, refresh=args.refresh, cache_max_age_hours=args.cache_max_age_hours)
-            # Follow historical season options and competition siblings only,
-            # excluding the global current-season navigation.
+            try:
+                page = load_roster_page(cached_page, url, cached_only=args.cached_only, refresh=args.refresh, cache_max_age_hours=args.cache_max_age_hours)
+            except ValueError:
+                # Aggregate season IDs often have no TeamRoster response. Their
+                # schedule page still links to the real regional competitions.
+                page = load_navigation_page(competition, cache, args.cached_only)
+                navigation_only.append(competition)
+                if not args.cached_only:
+                    queue.extend(cid for cid in discover_competitions(page) if cid not in seen and cid not in queue)
+                print(f'{competition}: navigation only; discovered regional stages', flush=True)
+                continue
+            if not args.cached_only:
+                queue.extend(cid for cid in discover_competitions(page) if cid not in seen and cid not in queue)
             local = page[page.find('onchange="doNavigate(this)"'):page.find('id="RefreshContent"')]
-            for cid, year in re.findall(r'<option[^>]*value="/ScheduleAndResults/[^/]+/(\d+)"[^>]*>\s*(\d{4})-\d{2}', local):
-                if 1990 <= int(year) <= 2026:
-                    if not args.cached_only and int(cid) not in seen and int(cid) not in queue:
-                        queue.append(int(cid))
-            for cid in re.findall(r'/ScheduleAndResults/Overview/(\d+)', local):
-                if not args.cached_only and int(cid) not in seen and int(cid) not in queue:
-                    queue.append(int(cid))
             selected = re.search(r'<option[^>]*selected[^>]*>\s*(\d{4}-\d{2})', page)
             if not selected:
                 failures.append([competition, 'missing season'])
@@ -115,7 +141,7 @@ def run():
     for start in range(0, len(values), 300):
         sql += 'insert into public.swehockey_player_history(player_id,season,club,league,source_url) values\n' + ',\n'.join(values[start:start+300]) + '\non conflict(player_id,source_url,club) do update set season=excluded.season,league=excluded.league,checked_at=now();\n'
     Path(args.output).write_text(sql, encoding='utf-8')
-    Path(args.output + '.coverage.json').write_text(json.dumps({'pages_checked': sorted(seen), 'records': len(records), 'failures': failures, 'remaining_pages': len(queue)}, ensure_ascii=False, indent=2), encoding='utf-8')
+    Path(args.output + '.coverage.json').write_text(json.dumps({'pages_checked': sorted(seen), 'records': len(records), 'failures': failures, 'remaining_pages': len(queue), 'navigation_only': navigation_only}, ensure_ascii=False, indent=2), encoding='utf-8')
     print(f'Done: {len(records)} records; {len(failures)} failed pages; {len(queue)} queued pages remain.')
 
 if __name__ == '__main__':

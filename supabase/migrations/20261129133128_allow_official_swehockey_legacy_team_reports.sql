@@ -1,0 +1,2 @@
+alter table public.swehockey_player_history drop constraint swehockey_player_history_source_url_check;
+alter table public.swehockey_player_history add constraint swehockey_player_history_source_url_check check (source_url ~ '^https://stats[.]swehockey[.]se/(Teams/Info/(TeamRoster|PlayersByTeam)|Game/Reports/OfficialLineup)/[0-9]+$' or source_url ~ '^https://www[.]westkelownawarriors[.]ca/stats/roster/[0-9]+/[0-9]+$' or source_url ~ '^https://historical[.]stats[.]swehockey[.]se/[0-9]{4}/(pdf/[A-Za-z0-9_-]+/Players[.]pdf|html/[A-Za-z0-9_-]+/page[0-9]{4}[.]html)$');
