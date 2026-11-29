@@ -257,3 +257,20 @@ Only trusted official report URLs are followed. Missing menus, unreadable team
 reports and identity failures are recorded, not filled with zeroes. The published
 season indexes do not include every historic regional/lower junior competition;
 a completed index run is therefore not a complete career-history guarantee.
+
+Production legacy run, 2026-11-29: all 125 discovered senior/junior stages for
+2008/09–2010/11 checked against 3,981 registry players, 0 remaining stages and
+0 failed reports. Readback confirms 398 statistic sources for 88 distinct
+players: 101 in 2008/09, 135 in 2009/10, 162 in 2010/11. There were 397 new
+history source records; the existing Roman 2010/11 source was refreshed.
+Stored history in that range increased from 136 records / 23 players to
+533 records / 90 players (including earlier records outside this run).
+
+PDF and HTML folders differ for older J18 Elit autumn stages. The runner can
+read an optional saved `menu_path` per season manifest entry and resolve only
+explicitly published same-season J18r* HTML paths; it does not guess a remapping
+across seasons. Source DOB collisions and conflicting same-role statistics are
+excluded per player and reported as unverified, allowing the rest of the club's
+verified players through. The old lower-junior Div.1 archive gaps remain outside
+these seasonal indexes and are not asserted complete. No GRAET crawling or data
+relabelling is involved. All downloaded sources and generated SQL stay local.

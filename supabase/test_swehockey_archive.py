@@ -73,6 +73,12 @@ class LegacyHtmlImportTests(unittest.TestCase):
         source={'season':'2009/10','league':'TV-Pucken','phase':'regular','roster_url':'https://historical.stats.swehockey.se/0910/html/tv/page0054.html','source_url':'https://historical.stats.swehockey.se/0910/html/tv/page0077.html'}
         sql,skipped=build_legacy_sql([PLAYER],roster,stats,source)
         self.assertEqual(len(sql),1);self.assertFalse(skipped);self.assertIn('"games": 8',sql[0]);self.assertIn('official_historical_roster',pack(sql))
+        duplicate=roster.replace('</table>','<tr><td>9</td><td>One, Player</td><td>1995-07-08</td><td>LW</td></tr></table>')
+        sql,skipped=build_legacy_sql([PLAYER],duplicate,stats,source)
+        self.assertFalse(sql);self.assertIn('ambiguous',skipped[0]['reason'])
+        conflicting=stats.replace('</table>','<tr>'+''.join('<td>'+v+'</td>' for v in ['2','8','One, Player','LW','9','2','5','7','4','2'])+'</tr></table>')
+        sql,skipped=build_legacy_sql([PLAYER],roster,conflicting,source)
+        self.assertFalse(sql);self.assertIn('conflicting',skipped[0]['reason'])
         sql,_=build_legacy_sql([{**PLAYER,'birth_date':'1994-07-09'}],roster,stats,source);self.assertFalse(sql)
         with self.assertRaises(ValueError):build_legacy_sql([PLAYER],roster,stats,{**source,'season':'2010/11'})
         with self.assertRaises(ValueError):build_legacy_sql([PLAYER],roster,stats.replace('Team Example','Team Other'),source)
