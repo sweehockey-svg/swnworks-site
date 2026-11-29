@@ -25,16 +25,9 @@
     .merch-info article p { margin:0; }
     .merch-number { color:var(--acid); font:700 12px var(--condensed); letter-spacing:.12em; }
     .merch-contact { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
-    .merch-contact a,.merch-note a { color:var(--acid); text-decoration:none; font-weight:700; }
-    .merch-contact a:hover,.merch-note a:hover { text-decoration:underline; }
+    .merch-contact a { color:var(--acid); text-decoration:none; font-weight:700; }
+    .merch-contact a:hover { text-decoration:underline; }
     .merch-frame { margin-top:18px; border:1px solid var(--line-strong); background:#101216; min-width:0; overflow:visible; scroll-margin-top:90px; }
-    .merch-collections { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:24px 0 0; }
-    .merch-collections a { display:flex; flex-direction:column; gap:5px; padding:16px 18px; border:1px solid var(--line-strong); background:#111316; text-decoration:none; min-width:0; }
-    .merch-collections a:hover,.merch-collections a:focus-visible { border-color:var(--acid); outline:none; }
-    .merch-collections strong { color:var(--ink); font:700 21px/1.1 var(--condensed); text-transform:uppercase; }
-    .merch-collections small { color:var(--muted); line-height:1.4; font-size:12px; }
-    @media(max-width:620px) { .merch-collections { grid-template-columns:1fr; gap:8px; } }
-    .merch-note { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:15px 18px; border-bottom:1px solid var(--line); color:var(--muted); font-size:13px; line-height:1.5; }
     #spreadshop { min-height:760px; width:100%; max-width:100%; height:auto; max-height:none; overflow:visible; background:#101216; color:#F0EEE8; font-family:Arial,sans-serif; }
     #spreadshop > iframe { display:block; width:100%; max-width:100%; border:0; }
     .merch-loading { padding:36px 20px; text-align:center; color:#F0EEE8; }
@@ -106,13 +99,7 @@
         <div class="merch-contact"><a href="./#/kontakt"><span class="archive-description" data-i18n-en="Contact the archive" >Kontakta arkivet</span></a><a href="https://uppsala-hardrocksarkiv.myspreadshop.se/" target="_blank" rel="noopener noreferrer"><span class="archive-description" data-i18n-en="Open the shop separately ↗" >Öppna shoppen separat ↗</span></a></div>
       </div>
     </section>
-    <nav class="merch-collections" aria-label="Merchkollektioner">
-      <a href="#!/all"><span class="merch-number">01 / ALL</span><strong class="archive-description" data-i18n-en="All products">Alla produkter</strong><small class="archive-description" data-i18n-en="Explore the entire shop.">Utforska hela shoppen.</small></a>
-      <a href="#!/all?searchTerm=Uppsala%20H%C3%A5rdrocksarkiv%20%E2%80%93%20Classic%20Logo"><span class="merch-number">02 / ARCHIVE</span><strong>Classic Logo</strong><small class="archive-description" data-i18n-en="Uppsala Hard Rock Archive merchandise.">Uppsala Hårdrocksarkivs egen merch.</small></a>
-      <a href="#!/all?searchTerm=Desecrate%20%E2%80%93%20Lonely%20Disgrace"><span class="merch-number">03 / BANDMERCH</span><strong>Desecrate</strong><small>Lonely Disgrace</small></a>
-    </nav>
     <section class="merch-frame" aria-label="Spreadshop">
-      <div class="merch-note"><span class="archive-description" data-i18n-en="Shop directly on the archive’s website. Orders and payments are handled by Spreadshirt." >Handla direkt här på arkivets webbplats. Beställning och betalning hanteras av Spreadshirt.</span><a href="https://uppsala-hardrocksarkiv.myspreadshop.se/" target="_blank" rel="noopener noreferrer"><span class="archive-description" data-i18n-en="Open separately ↗" >Öppna separat ↗</span></a></div>
       <div id="spreadshop" translate="no"><div class="merch-loading" role="status">Laddar shoppen… / Loading shop…<p><a href="https://uppsala-hardrocksarkiv.myspreadshop.se/" target="_blank" rel="noopener noreferrer">Öppna butiken / Open shop ↗</a></p></div></div>
     </section>
   </main>
