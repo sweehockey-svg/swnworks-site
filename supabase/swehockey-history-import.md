@@ -218,3 +218,22 @@ conflicting player names in nine sources were excluded in the coverage report.
 This is not complete coverage of every player's career, and does not relabel
 GRAET data as Swehockey. Legacy PDF/HTML sources still require their own identity
 proof and import runners. Generated SQL, coverage and cached data stay local.
+
+### 2008/09–2010/11 follow-up (2026-11-29)
+
+Checked 97 senior Division 1 and higher junior Players.pdf reports from the
+three published PDF indexes, then five additional 2010/11 Allettan/playoff/kval
+reports. Roman's senior statistics are in Allettan Mellan, not the autumn
+Division 1 report: https://historical.stats.swehockey.se/1011/pdf/all1v/Players.pdf
+(page 7). Its published HTML menu links Team Rosters/page0017 and Players by
+Team/page0019, which link Arboga's page0031 and page0039 respectively.
+The existing legacy HTML runner independently verified Roman's full DOB in
+https://historical.stats.swehockey.se/1011/html/all1v/page0031.html and generated
+one import from https://historical.stats.swehockey.se/1011/html/all1v/page0039.html.
+Applied and read back: 2010/11 Arboga, 3 GP, 1 G, 1 A, 2 P, 0 PIM, +1.
+The normal Swehockey-first merge replaces the matching GRAET senior row.
+One other registry player lacked same-club-season DOB evidence and was skipped.
+The five 2008/09–2010/11 Arboga junior rows remain GRAET; no verified official
+reports were found. Region Väst's published 2010/11 J18 Div.1 Schedule/Overview
+routes return 404 on historical and current hosts. This does not establish that
+the underlying data never existed at Swehockey. No GRAET facts were relabelled.
