@@ -32,3 +32,15 @@ foreign roster-only sources remain in the database as fallback evidence.
 
 This change covers history display, not AI context. Tests:
 node --test tests/cockpit-graet-history.test.cjs tests/cockpit-history-sources.test.cjs
+
+
+Reviewed club aliases now also cover accent normalization, Mariestad BoIS /
+Mariestad BoIS HC, Asploven HF / Asplöven HC, and IFK Arboga U18/U20 /
+IFK Arboga IK. Age and competition keys remain separate. These aliases prevent
+GRAET duplicates from being mistaken for missing Swedish history.
+Roman 2012/13 Arboga was additionally verified against official Swehockey sources
+2971, 3603 and 3783: 49 GP, 18 G, 17 A, 35 P, 71 PIM. The DB import retains
+same-season DOB provenance from roster 2971. His 2011/12 senior statistics were
+found at 892 and 1631, but current roster pages do not establish his same-season
+DOB witness, so no less-verified automatic import was applied. Older junior and
+TV-Pucken coverage remains incomplete; GRAET continues to fill those gaps.

@@ -3611,8 +3611,8 @@
     return text.toLocaleLowerCase('sv-SE').replace(/[^a-zåäö0-9]/g,'');
   }
   function historyClubKey(club){
-    const key=String(club||'').replace(/\s+(J20|J18|16U|SHL)$/i,'').normalize('NFC').toLocaleLowerCase('sv-SE').replace(/[^a-zåäö0-9]/g,'');
-    return ({'väsbyikhk':'väsbyik'})[key]||key;
+    const key=String(club||'').replace(/\s+(J20|J18|16U|SHL)$/i,'').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('sv-SE').replace(/[^a-z0-9]/g,'');
+    return ({'vasbyikhk':'vasbyik','mariestadbois':'mariestadboishc','asplovenhf':'asplovenhc','ifkarbogau18':'ifkarbogaik','ifkarbogau20':'ifkarbogaik'})[key]||key;
   }
   function mergePlayerHistory(items,graet){
     const rows=items.map(item=>({...item,sources:[...item.sources],graetSupplements:[]}));
