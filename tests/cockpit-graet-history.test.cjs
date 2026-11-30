@@ -61,6 +61,36 @@ test('Stockholm group totals replace an identical division fallback without inve
   assert.equal(c.historyTotalsText(item.sources),'15 M · 5 mål · 6 assist · 11 P');
 });
 
+test('numbered junior teams preserve their team number while matching the official age-free name',()=>{
+  const c=context();
+  for(const n of [2,3]){
+    assert.equal(c.historyClubKey('Södertälje SK U16 '+n),c.historyClubKey('Södertälje SK '+n));
+    assert.notEqual(c.historyClubKey('Södertälje SK U16 '+n),c.historyClubKey('Södertälje SK 1'));
+    const base=[primary('2018/19','Södertälje SK '+n,'U16 Division 2',{games:5,goals:1,assists:2,points:3})];
+    assert.equal(c.mergePlayerHistory(base,{rows:[supplement('2018/19','Södertälje SK U16 '+n,'U16 Div. 2')]})[0].graetSupplements.length,0);
+  }
+  assert.equal(c.historyCompetitionKey('U16 Division 2'),'U16 Div. 2');
+  assert.equal(c.historyCompetitionKey('U18 Division 2'),'U18 Div. 2');
+  assert.equal(c.historyCompetitionKey('Division 2'),'Hockeytvåan');
+});
+
+test('official Enköping and Smedjebacken names replace the corresponding fallback rows',()=>{
+  const c=context();
+  for(const [official,fallback,league,graetLeague] of [['Enköpings SK HK','Enköpings SK','Hockeyettan Östra','Hockey Ettan (D1)'],['Smedjebackens HC','Smedjebacken HC 16U','U16 Elit Västra','U16 Regional']]){
+    const row=c.mergePlayerHistory([primary('2024/25',official,league,{games:10,goals:1,assists:2,points:3})],{rows:[supplement('2024/25',fallback,graetLeague)]});
+    assert.equal(row.length,1);assert.equal(row[0].graetSupplements.length,0);
+  }
+});
+
+test('Swedish U16 SM stays distinct from regional and district leagues and replaces its fallback',()=>{
+  const c=context();
+  assert.equal(c.historyCompetitionKey('Sweden U16 SM'),'U16 SM');
+  assert.equal(c.historyCompetitionKey('U16 SM-slutspel · Gruppspel'),'U16 SM');
+  assert.notEqual(c.historyCompetitionKey('U16 SM-slutspel'),c.historyCompetitionKey('U16 Regional'));
+  const row=c.mergePlayerHistory([primary('2019/20','Västerås IK','U16 SM-slutspel · Gruppspel',{games:3,goals:1,assists:1,points:2})],{rows:[supplement('2019/20','Västerås IK','Sweden U16 SM')]});
+  assert.equal(row[0].graetSupplements.length,0);
+});
+
 test('explicit national SM games are not folded into a regional junior row',()=>{
   const c=context(),item=primary('2023/24','Västerås IK','U18 Regional · J18 Region Väst',{phase:'regular',games:32,goals:2,assists:6,points:8});
   item.sources.push({...item.sources[0],source_url:'https://stats.swehockey.se/Teams/Info/PlayersByTeam/15648',league:'U18 Nationell · J18 SM-slutspel',statistics:{phase:'playoffs',games:2,goals:0,assists:1,points:1}});

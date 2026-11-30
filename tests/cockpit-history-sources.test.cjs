@@ -12,6 +12,13 @@ test('goalie history uses goalie columns rather than scoring totals',()=>{const 
 test('dual-role source renders separate skater and goalie tables',()=>{const html=ctx.rosterHistoryRowHtml({season:'2022/23',club:'Club',sources:[{league:'J20',statistics:{kind:'dual',entries:[{kind:'skater',games:17,goals:2,phase:'regular'},{kind:'goalie',games:0,save_percentage:null,phase:'regular'}]}}]});assert.match(html,/<th[^>]*>Poäng/);assert.match(html,/Räddn.%/);assert.match(html,/<td>17<\/td>/);assert.match(html,/<td>0<\/td>/);});
 
 function historySource(id,league,phase,games,goals,assists){return {source_url:'https://stats.swehockey.se/Teams/Info/PlayersByTeam/'+id,league,statistics:{kind:'skater',phase,games,goals,assists,points:goals+assists}};}
+test('U16 SM aggregate replaces overlapping groups without suppressing a separate regional league',()=>{
+  const sources=[historySource(11121,'U16 SM-slutspel','playoffs',3,1,1),historySource(11124,'Grupp C, U16 SM-slutspel','playoffs',3,1,1)];
+  assert.equal(ctx.historyTotalsText(sources),'3 M · 1 mål · 1 assist · 2 P');
+  assert.match(ctx.historyStatisticsHtml(sources),/Turnering totalt/);
+  const mixed=ctx.historyTotalsText([...sources,historySource(10380,'U16 Regional · U16 Elit Västra','regular',20,2,3)]);
+  assert.match(mixed,/U16 SM: 3 M/);assert.match(mixed,/U16 Regional: 20 M/);
+});
 test('TV-pucken tournament aggregate replaces overlapping group summary without losing sources',()=>{
   const sources=[historySource(12336,'TV-pucken POJKAR','regular',5,0,1),historySource(12340,'Grupp D POJKAR, TV-pucken POJKAR','regular',5,0,1)];
   assert.equal(ctx.historyTotalsText(sources),'5 M · 0 mål · 1 assist · 1 P');

@@ -1,0 +1,34 @@
+{
+  "run_date": "2026-11-30",
+  "scope": "Requested U20 regional, U16 SM and U16 district season gaps, plus junior display matching",
+  "discovery_pages_checked": 329,
+  "statistics_sources_checked": 93,
+  "matched_roster_source_rows": 4996,
+  "new_roster_records": 3581,
+  "matched_statistic_source_rows_written": 2800,
+  "statistics_in_checked_sources_before": 344,
+  "statistics_in_checked_sources_after": 2801,
+  "net_new_statistics_in_checked_sources": 2457,
+  "players_in_checked_sources_after": 1220,
+  "missing_same_season_identity_proof_after": 0,
+  "verified_identity_repair_source": "https://stats.swehockey.se/Teams/Info/TeamRoster/9435",
+  "verified_identity_repair_statistic_source": "https://stats.swehockey.se/Teams/Info/PlayersByTeam/9419",
+  "display_repairs": [
+    "Junior Division 2 is not classified as senior Hockeytvåan",
+    "Numbered junior teams retain their team number while matching age-free official names",
+    "Enköpings SK matches Enköpings SK HK",
+    "Smedjebacken HC matches Smedjebackens HC",
+    "Sweden U16 SM matches official U16 SM stages without folding into regional statistics"
+  ],
+  "not_claimed_complete": [
+    "Arboga U18/U20 division-one rows for 2008/09–2010/11 still lack verified official reports",
+    "The specifically requested Södertälje numbered-team rows for 2017/18 and team 3 for 2018/19 remain unverified, even though the linked district reports have been inspected",
+    "No automatic conversion of Nyköping Gripen/Hockeytvåan to Nyköpings SK/Hockeyettan when the underlying competition or statistics disagree",
+    "Source candidates without unambiguous exact full-name/full-DOB evidence are not imported",
+    "This is not a nationwide all-season career completeness guarantee"
+  ],
+  "registry_exports_created": false,
+  "permissions_changed": false,
+  "deleted_rows": 0,
+  "graet_rows_relabelled_as_swehockey": 0
+}

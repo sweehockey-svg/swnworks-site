@@ -352,6 +352,38 @@ One requested 2018/19 Haninge player lacks that proof in the checked rosters;
 the labelled fallback therefore remains rather than guessing the identity.
 Aggregate details and remaining gaps: `stockholm-junior-gap-summary.json`.
 
+### Requested remaining gaps (2026-11-30)
+
+`refresh_requested_history_gaps.py` bounds discovery to the requested older
+U18/U20 division-one, 2019/20–2021/22 U20 regional, 2019/20 U16 SM and specified
+U16 district seasons. It follows published season/group navigation, treats
+aggregate navigation pages separately, and reuses the full-name/full-DOB and
+same-season-proof SQL guards. `--unique` reduces registry comparisons to public
+name/DOB pairs; eligible row positions never export private registry fields.
+Apply roster batches before statistics batches. Prepared source caches and
+SQL stay local; no keys, permissions, tables or RLS policies are changed.
+
+Readback: 2,457 net new statistics in 93 checked source reports, 3,581 new roster
+records and zero statistic records missing their recorded same-season proof.
+The requested Haninge 2018/19 identity is independently verified in official
+U15 roster 9435; its U16 statistics are in source 9419. This does not import
+U15 statistics into U16. Falu U20 and U16 SM statistics are included. U16 SM
+aggregate and overlapping group sources are retained as evidence but counted
+only once in the summary.
+
+Older district pages identify their season in the open navigation-tree node,
+not a dated label. The corrected group-selector traversal found 15 additional
+reports. All 329 discovered navigation/report pages were inspected. That does
+not establish that every requested numbered Södertälje team has matching
+official statistics; those unresolved rows remain explicitly noted.
+
+The frontend also fixes numbered junior team names, two reviewed club-name
+variants and the erroneous classification of junior `Division 2` as senior
+Hockeytvåan. U16 SM remains separate from regional competitions. An older club
+alias or incompatible GRAET division is not sufficient to invent a matching
+Swehockey record. Old Arboga lower-junior archive gaps remain unresolved.
+Aggregate counts and limitations: `requested-history-gaps-20261130-summary.json`.
+
 ### Competition-wide legacy archive refresh
 
 `refresh_swehockey_legacy.py PLAYERS --indexes INDEX_MANIFEST --cache CACHE --output OUTPUT`
