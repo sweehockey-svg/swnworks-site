@@ -29,6 +29,15 @@ test('all four regional and division-one junior levels remain distinct',()=>{
   assert.equal(merged.length,1);assert.equal(merged[0].graetSupplements.length,0);
 });
 
+test('explicit national SM games are not folded into a regional junior row',()=>{
+  const c=context(),item=primary('2023/24','Västerås IK','U18 Regional · J18 Region Väst',{phase:'regular',games:32,goals:2,assists:6,points:8});
+  item.sources.push({...item.sources[0],source_url:'https://stats.swehockey.se/Teams/Info/PlayersByTeam/15648',league:'U18 Nationell · J18 SM-slutspel',statistics:{phase:'playoffs',games:2,goals:0,assists:1,points:1}});
+  const groups=c.splitHistoryCompetitions(item);
+  assert.equal(groups.length,2);
+  const regional=groups.find(g=>g.displayCompetition==='U18 Regional');
+  assert.equal(c.historyTotalsText(regional.sources),'32 M · 2 mål · 6 assist · 8 P');
+});
+
 test('district U16 report replaces identical GRAET numbers without inventing its division name',()=>{
   const c=context(),base=[primary('2019/20','Fagersta AIK','U16 Örebro/Västmanland',{games:13,goals:8,assists:6,points:14,penalty_minutes:60})];
   const row={...supplement('2019/20','Fagersta AIK U16','U16 Div.1'),gamesPlayed:13,goals:8,assists:6,points:14,penaltyMinutes:60};

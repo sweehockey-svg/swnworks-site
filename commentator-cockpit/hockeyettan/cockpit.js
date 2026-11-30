@@ -3685,6 +3685,9 @@
     for(const [key,group] of [...groups]){
       if(!/^U(16|18|20)$/.test(key)||!group.sources.some(source=>source.statistics))continue;
       const numeric=group.sources.filter(source=>source.statistics);
+      // An explicit national parent is not an unspecified regional playoff.
+      // Keep its SM games on a separate row even with only one regional group.
+      if(numeric.some(source=>/Nationell|Allsvenskan/i.test(source.league)))continue;
       if(!numeric.every(source=>(source.statistics.entries||[source.statistics]).every(stat=>stat.phase==='playoffs')))continue;
       const candidates=[...groups.keys()].filter(other=>other!==key&&other.startsWith(key+' ')&&groups.get(other).sources.some(source=>source.statistics));
       if(candidates.length===1){get(candidates[0]).sources.push(...group.sources);groups.delete(key);}
