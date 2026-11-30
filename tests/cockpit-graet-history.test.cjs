@@ -3,6 +3,21 @@ const code=fs.readFileSync('commentator-cockpit/hockeyettan/cockpit.js','utf8');
 const id='3b932414-906a-44d3-9779-81329fbc3039';
 function fixture(){return {profile:{data:{slug:'viggo-nordstrom',name:'Viggo Nordström',birthYear:2003,profileUrl:'https://www.graet.com/viggo-nordstrom'}},payload:{player:{slug:'viggo-nordstrom'},data:[{season:'2023-2024',team:'Example Club',league:'Example League',gamesPlayed:12,goals:0,assists:2,points:2,penaltyMinutes:null}]}};}
 function context(extra={}){const cache=new Map();const c={URL,AbortSignal,sessionStorage:{getItem:k=>cache.get(k)||null,setItem:(k,v)=>cache.set(k,v)},esc:v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),...extra};vm.createContext(c);vm.runInContext(code.slice(code.indexOf('  function safeHistoryUrl('),code.indexOf('  async function bindPlayerHistory('))+'\nthis.expected=GRAET_HISTORY_PILOT;',c);return c;}
+
+test('official TV-pucken and Hockeytvåan replace GRAET despite source title differences',()=>{
+  const c=context();
+  for(const [official,fallback,family] of [
+    ['Grupp D POJKAR, TV-pucken POJKAR','TV-Pucken','TV-pucken'],
+    ['HockeyTvåan B','Hockey Tvaan (D2)','Hockeytvåan']
+  ]){
+    assert.equal(c.historyCompetitionKey(official),family);
+    const merged=c.mergePlayerHistory([{season:'2021/22',club:'Club',sources:[{
+      league:official,source_url:'https://stats.swehockey.se/Teams/Info/PlayersByTeam/12340',statistics:{games:5}
+    }]}],{rows:[{season:'2021/22',team:'Club',league:fallback,gamesPlayed:5}]});
+    assert.equal(merged.length,1);
+    assert.equal(merged[0].graetSupplements.length,0);
+  }
+});
 test('only reviewed profiles can request data',async()=>{const c=context({fetch:()=>{throw Error('Unexpected request');}});assert.equal(await c.loadGraetHistory('unknown-player'),null);assert.equal(c.expected['78472350-786f-416f-8417-c5f2e9761d3d'].slug,'romans-semjonovs');});
 test('rejects incorrect identity and duplicate rows',()=>{const c=context(),{profile,payload}=fixture();for(const bad of [{...profile.data,birthYear:2004},{...profile.data,slug:'wrong'},{...profile.data,profileUrl:'https://evil.example/'}])assert.throws(()=>c.validateGraetHistory({data:bad},payload,c.expected[id]));assert.throws(()=>c.validateGraetHistory(profile,{...payload,data:[...payload.data,...payload.data]},c.expected[id]));});
 test('zero and missing statistics remain distinct and HTML is escaped',()=>{const c=context(),f=fixture();f.payload.data[0].team='<img src=x onerror=alert(1)>';const result=c.validateGraetHistory(f.profile,f.payload,c.expected[id]);const html=c.graetHistoryRowHtml(result.rows[0],result.profileUrl);assert.match(html,/<small>Mål<\/small><b>0<\/b>/);assert.match(html,/<small>Utv.min<\/small><b>–<\/b>/);assert.match(html,/Data: GRAET/);assert.doesNotMatch(html,/<img /);});

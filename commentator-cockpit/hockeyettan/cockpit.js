@@ -3608,6 +3608,8 @@
   }
   function historyCompetitionKey(league){
     const text=String(league||'');
+    if(/TV[\s-]*pucken/i.test(text))return 'TV-pucken';
+    if(/Hockey[\s-]*tv(?:å|a)an|\bDivision\s+2\b/i.test(text))return 'Hockeytvåan';
     if(/U20|J20|SuperElit/i.test(text))return 'U20';
     if(/U18|J18/i.test(text))return /Allsvenskan/i.test(text)?'U18 Allsvenskan':/Region|Elit/i.test(text)?'U18 Regional':'U18';
     if(/U16|J16/i.test(text))return 'U16';

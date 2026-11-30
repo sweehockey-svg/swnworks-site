@@ -10,6 +10,12 @@ from import_swehockey_statistics import source_metadata,roster_identity_index,bu
 from validate_swehockey_history import RosterValidator
 from swehockey_historical_identity import load_profiles
 
+def supported_competition(title):
+    """Keep verified domestic history, including district and senior D2 games."""
+    if re.search(r'preseason|tränings|camp|landslag|international|dam|SDHL',title,re.I):
+        return False
+    return bool(re.search(r'SHL|Elitserien|Allsvenskan|Hockeyettan|All.?ettan|J20|J18|U20|U18|SuperElit|Division 1|Kvalserien|SM-slutspel|TV[\s-]*pucken|Hockey[\s-]*tv(?:å|a)an|\bDivision\s+2\b',title,re.I))
+
 def run():
     p=argparse.ArgumentParser()
     p.add_argument('players');p.add_argument('--rosters',nargs='+',required=True)
@@ -31,8 +37,7 @@ def run():
         try: meta=source_metadata(text)
         except ValueError:
             report['skipped_metadata'].append(cid);continue
-        if re.search(r'preseason|tränings|camp|landslag|international|dam|SDHL',meta[1],re.I):continue
-        if not re.search(r'SHL|Elitserien|Allsvenskan|Hockeyettan|All.?ettan|J20|J18|U20|U18|SuperElit|Division 1|Kvalserien|SM-slutspel',meta[1],re.I):continue
+        if not supported_competition(meta[1]):continue
         pages[cid]=text;metadata[cid]=meta
         if n%50==0:print('Read rosters:',n,flush=True)
     pool.shutdown()
