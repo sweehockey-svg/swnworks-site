@@ -334,6 +334,24 @@ reports were found. Region Väst's published 2010/11 J18 Div.1 Schedule/Overview
 routes return 404 on historical and current hosts. This does not establish that
 the underlying data never existed at Swehockey. No GRAET facts were relabelled.
 
+### Stockholm U16 and club-alias follow-up (2026-11-30)
+
+The requested Haninge/Tyresö rows exposed two different gaps. Existing official
+U18 Div.1 statistics used `Haninge Anchors HC`, `Hanvikens SK` and
+`Tyresö Hanviken Hockey`; the display now recognizes their reviewed junior aliases.
+The club confirms the Hanviken naming relationship at
+https://hanvikenssk.myclub.se/ishockey/. This is a view-only normalization, not
+a database identity merge. Division 1, division 2 and regional rows stay distinct.
+
+The junior runner now includes U16 Div.2 and explicitly named Stockholm district
+groups, but not DM, training games or inferred division labels. Published archive
+entry 12866 retains older seasons omitted from the new U16P entry. Nine bounded
+2018/19–2019/20 competitions supplied 314 verified registry statistic records
+and 434 new roster records. Same-season full-DOB proof is still mandatory.
+One requested 2018/19 Haninge player lacks that proof in the checked rosters;
+the labelled fallback therefore remains rather than guessing the identity.
+Aggregate details and remaining gaps: `stockholm-junior-gap-summary.json`.
+
 ### Competition-wide legacy archive refresh
 
 `refresh_swehockey_legacy.py PLAYERS --indexes INDEX_MANIFEST --cache CACHE --output OUTPUT`

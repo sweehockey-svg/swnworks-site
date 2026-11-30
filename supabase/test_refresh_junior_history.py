@@ -6,6 +6,13 @@ from import_swehockey_statistics import source_metadata
 
 
 class JuniorLevelTests(unittest.TestCase):
+    def test_stockholm_groups_and_division_two_keep_their_published_level(self):
+        self.assertEqual(junior_level('U16 Division 2A, Stockholms Ishockeyförbund'),'U16 Div. 2')
+        self.assertEqual(junior_level('U16 Grupp C, Stockholms Ishockeyförbund'),'U16 Stockholm')
+        self.assertEqual(junior_level('U16 Grupp Lätt, Stockholms Ishockeyförbund'),'U16 Stockholm')
+        for title in ['U16 DM Grupp 3, Stockholms Ishockeyförbund','U16 Grupp C, Göteborg','U16 Division 3','U18 Division 2']:
+            self.assertIsNone(junior_level(title))
+
     def test_preseason_default_keeps_regular_season_navigation_without_importing_preseason(self):
         import refresh_domestic_history as shared
         from refresh_junior_history import navigation_scope

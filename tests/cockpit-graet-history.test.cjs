@@ -37,6 +37,30 @@ test('2020 U16 Elit source replaces the corresponding GRAET regional row',()=>{
   assert.equal(c.historyTotalsText(merged[0].sources),'8 M · 0 mål · 2 assist · 2 P');
 });
 
+test('Haninge and Tyresö junior aliases reuse verified primary sources without merging divisions',()=>{
+  const c=context();
+  for(const [club,fallback] of [['Haninge Anchors HC','Haninge Anchors J18'],['Haninge Anchors HC','Haninge Anchors 16U'],['Hanvikens SK','Tyresö/Hanviken J18'],['Tyresö Hanviken Hockey','Tyresö/Hanviken J18']]){
+    const base=[primary('2020/21',club,'U18 Div 1 · J18 Division 1 Östra B',{games:7,goals:3,assists:3,points:6})];
+    const merged=c.mergePlayerHistory(base,{rows:[supplement('2020/21',fallback,'U18 Div. 1'),supplement('2020/21',fallback,'U16 Div.2')]});
+    assert.equal(merged.length,1,club);assert.equal(merged[0].graetSupplements.length,1,club);
+    assert.equal(merged[0].graetSupplements[0].league,'U16 Div.2');
+  }
+  assert.notEqual(c.historyCompetitionKey('U16 Div.2'),c.historyCompetitionKey('U16 Div.1'));
+  assert.notEqual(c.historyCompetitionKey('U16 Div.2'),c.historyCompetitionKey('U16 Regional'));
+  assert.equal(c.historyCompetitionKey('U16 Division 2A, Stockholms Ishockeyförbund'),'U16 Div. 2');
+  assert.equal(c.historyCompetitionKey('U16 Grupp C, Stockholms Ishockeyförbund'),'U16 Stockholm');
+  assert.equal(c.historyCompetitionKey('U16 DM Grupp 3, Stockholms Ishockeyförbund'),'U16');
+});
+
+test('Stockholm group totals replace an identical division fallback without inventing its division',()=>{
+  const c=context(),item=primary('2019/20','Haninge Anchors HC','U16 Grupp C, Stockholms Ishockeyförbund',{games:10,goals:1,assists:3,points:4,penalty_minutes:12});
+  item.sources.push({...item.sources[0],league:'U16 Grupp Lätt, Stockholms Ishockeyförbund',source_url:'https://stats.swehockey.se/Teams/Info/PlayersByTeam/2',statistics:{kind:'skater',phase:'regular',games:5,goals:4,assists:3,points:7,penalty_minutes:6}});
+  const row={...supplement('2019/20','Haninge Anchors J18','U16 Div.2'),gamesPlayed:15,goals:5,assists:6,points:11,penaltyMinutes:18};
+  assert.equal(c.mergePlayerHistory([item],{rows:[row]})[0].graetSupplements.length,0);
+  assert.equal(c.mergePlayerHistory([item],{rows:[{...row,gamesPlayed:16}]})[0].graetSupplements.length,1);
+  assert.equal(c.historyTotalsText(item.sources),'15 M · 5 mål · 6 assist · 11 P');
+});
+
 test('explicit national SM games are not folded into a regional junior row',()=>{
   const c=context(),item=primary('2023/24','Västerås IK','U18 Regional · J18 Region Väst',{phase:'regular',games:32,goals:2,assists:6,points:8});
   item.sources.push({...item.sources[0],source_url:'https://stats.swehockey.se/Teams/Info/PlayersByTeam/15648',league:'U18 Nationell · J18 SM-slutspel',statistics:{phase:'playoffs',games:2,goals:0,assists:1,points:1}});

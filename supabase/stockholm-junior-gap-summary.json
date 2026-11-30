@@ -1,0 +1,20 @@
+{
+  "run_date": "2026-11-30",
+  "scope": "Published Stockholm U16 competitions for 2018/19 and 2019/20",
+  "statistics_source_ids": [9417, 9419, 10952, 10953, 10954, 10957, 11064, 11065, 11066],
+  "public_statistic_candidates": 1858,
+  "matched_statistic_records_written": 314,
+  "new_roster_records": 434,
+  "registry_match": "Unique exact full name and full date of birth; statistics also require verified same-season roster proof",
+  "club_aliases_fixed": ["Haninge Anchors / Haninge Anchors HC", "Tyresö/Hanviken / Tyresö Hanviken Hockey / Hanvikens SK"],
+  "club_alias_reference": "https://hanvikenssk.myclub.se/ishockey/",
+  "division_policy": "U16 division 1, division 2, regional and Stockholm district groups remain distinct. No inferred division label for district groups.",
+  "unresolved": [
+    "Arboga U18 Div.1 2010/11: no verified official report found in the reviewed archives",
+    "One requested Haninge 2018/19 player has statistics but lacks unambiguous same-season DOB evidence in the reviewed public rosters",
+    "Nyköping Gripen 2025/26 and Arvika 2023/24 require the requested player profiles to distinguish absent statistics from naming mismatches"
+  ],
+  "registry_exports_created": false,
+  "permissions_changed": false,
+  "deleted_rows": 0
+}

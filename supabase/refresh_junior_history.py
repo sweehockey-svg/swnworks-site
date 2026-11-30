@@ -1,7 +1,7 @@
-"""Whole-registry U18/U16 regional and division-one history from Swehockey.
+"""Whole-registry U18/U16 regional and lower-junior history from Swehockey.
 
 Uses the reviewed public-source crawler and in-database full-name/DOB matcher.
-No player registry export is read or written. All four levels stay distinct.
+No player registry export is read or written. Competition levels stay distinct.
 """
 import re
 import json
@@ -24,8 +24,12 @@ def junior_level(title):
     age=re.search(r'\b[UJ](18|16)\b',title,re.I)
     if not age:
         return None
-    if re.search(r'\bDiv(?:ision)?[.\s]*[2-9]\b',title,re.I):
+    if age[1]=='16' and re.search(r'\bDiv(?:ision)?[.\s]*2(?:[A-Z])?\b',title,re.I):
+        return 'U16 Div. 2'
+    if re.search(r'\bDiv(?:ision)?[.\s]*[2-9](?:[A-Z])?\b',title,re.I):
         return None
+    if age[1]=='16' and re.search(r'Stockholms Ishockeyförbund',title,re.I) and re.match(r'^U16(?:P)?\s+(?:Blå |Röd )?Grupp\b',title,re.I):
+        return 'U16 Stockholm'
     parent=re.split(r'[·,]',title)[0]
     level=parent if re.search(r'\b[UJ](?:18|16)\b',parent,re.I) and re.search(r'Region|Elit|Div',parent,re.I) else title
     if re.search(r'\bDiv(?:ision)?[.\s]*1\b',level,re.I):
@@ -56,7 +60,9 @@ def discover_regions(root):
     if not seeds:
         raise ValueError('No official regional junior category links were found')
     print('Official regional junior entry points:',sorted(seeds),flush=True)
-    return seeds|{10788}  # Published district U16 series has its own season navigation.
+    # Published district archives have their own season navigation. The older
+    # Stockholm U16 entry retains seasons absent from the new U16P category.
+    return seeds|{10788,12866}
 
 
 def configure():

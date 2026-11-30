@@ -3623,7 +3623,9 @@
     if(age===16&&/Örebro\/Västmanland/i.test(text)&&!/Region|Div/i.test(text))return 'U16 Örebro/Västmanland';
     const parent=String(text).split(/[·,]/)[0];
     const level=new RegExp('[UJ]'+age,'i').test(parent)&&/Region|Elit|Allsvenskan|Div/i.test(parent)?parent:String(text);
-    if(/\bDiv(?:ision)?[.\s]*1\b/i.test(level))return 'U'+age+' Div. 1';
+    const division=level.match(/\bDiv(?:ision)?[.\s]*([1-9])(?:[A-Z])?\b/i);
+    if(division)return 'U'+age+' Div. '+division[1];
+    if(age===16&&/Stockholms Ishockeyförbund/i.test(text)&&/^U16(?:P)?\s+(?:Blå |Röd )?Grupp\b/i.test(text))return 'U16 Stockholm';
     if(/Region|Elit/i.test(level))return 'U'+age+' Regional';
     if(/Allsvenskan/i.test(level))return 'U'+age+' Allsvenskan';
     return 'U'+age;
@@ -3631,7 +3633,7 @@
   function historyClubKey(club){
     const normalize=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('sv-SE').replace(/[^a-z0-9]/g,'');
     const text=String(club||''),raw=normalize(text),key=normalize(text.replace(/\s+(?:[UJ](?:16|18|20)|(?:16|18|20)U|SHL)$/i,''));
-    const aliases={'vasbyikhk':'vasbyik','mariestadbois':'mariestadboishc','asplovenhf':'asplovenhc','ifkarbogau18':'ifkarbogaik','ifkarbogau20':'ifkarbogaik','ifkarboga':'ifkarbogaik'};
+    const aliases={'vasbyikhk':'vasbyik','mariestadbois':'mariestadboishc','asplovenhf':'asplovenhc','ifkarbogau18':'ifkarbogaik','ifkarbogau20':'ifkarbogaik','ifkarboga':'ifkarbogaik','haningeanchors':'haningeanchorshc','tyresohanviken':'hanvikenssk','tyresohanvikenhockey':'hanvikenssk'};
     return aliases[raw]||aliases[key]||key;
   }
   function mergePlayerHistory(items,graet){
@@ -3641,6 +3643,12 @@
       const family=historyCompetitionKey(entry.league),clubKey=historyClubKey(entry.team);
       let row=rows.find(item=>item.season===entry.season&&historyClubKey(item.club)===clubKey);
       if(row){
+        // Stockholm publishes group names, not GRAET's division labels.
+        // Replace a fallback only when every scoring total agrees exactly.
+        const district=row.sources.filter(source=>historyCompetitionKey(source.league)==='U16 Stockholm');
+        const districtTotals=historyTotalsGroups(district);
+        const sameDistrictTotals=/^U16 Div\. [12]$/.test(family)&&entry.gamesPlayed>0&&districtTotals.length===1&&!districtTotals[0].uncertain&&districtTotals[0].kind==='skater'&&[['games','gamesPlayed'],['goals','goals'],['assists','assists'],['points','points'],['penalty_minutes','penaltyMinutes']].every(([a,b])=>districtTotals[0].rows.every(stat=>Number.isInteger(stat[a]))&&districtTotals[0].rows.reduce((sum,stat)=>sum+stat[a],0)===entry[b]);
+        if(sameDistrictTotals)continue;
         const covered=row.sources.some(source=>{
           const url=safeHistoryUrl(source.source_url);
           const stats=source.statistics?.entries||[source.statistics];
@@ -3755,7 +3763,7 @@
       if(!isSwehockeyStatisticsUrl(source.source_url))continue;
       const league=String(source.league||'');
       const competitionKey=historyCompetitionKey(league);
-      const family=['TV-pucken','Hockeytvåan'].includes(competitionKey)||/^U(?:16|18) (?:Regional|Div\. 1)$/.test(competitionKey)?competitionKey:/U20|J20|SuperElit/i.test(league)?'U20':/U18|J18/i.test(league)?'U18':/U16|J16/i.test(league)?'U16':/SHL|Elitserien/i.test(league)?'SHL':/Hockeyettan|Allettan/i.test(league)?'Hockeyettan':/HockeyAllsvenskan|Allsvenskan/i.test(league)?'Hockeyallsvenskan':league;
+      const family=['TV-pucken','Hockeytvåan'].includes(competitionKey)||/^U(?:16|18) (?:Regional|Stockholm|Div\. [1-9])$/.test(competitionKey)?competitionKey:/U20|J20|SuperElit/i.test(league)?'U20':/U18|J18/i.test(league)?'U18':/U16|J16/i.test(league)?'U16':/SHL|Elitserien/i.test(league)?'SHL':/Hockeyettan|Allettan/i.test(league)?'Hockeyettan':/HockeyAllsvenskan|Allsvenskan/i.test(league)?'Hockeyallsvenskan':league;
       for(const stat of source.statistics?.entries||[source.statistics]){
         if(!stat||!['regular','playoffs','qualification','tournament_total'].includes(stat.phase))continue;
         const kind=stat.kind==='goalie'?'goalie':'skater',identity=source.source_url+'|'+kind;
