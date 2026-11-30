@@ -1,5 +1,44 @@
 # Swehockey roster history
 
+### Whole-registry junior regional / division-one import (2026-11-30)
+
+`refresh_junior_history.py --cache PUBLIC_CACHE --seeds COMPETITION_IDS_JSON`
+uses the same guarded import and public-source preparation as the domestic
+runner below. It discovers the published junior category links for all regions,
+then follows explicit season/stage navigation. U18/J18 Regional (including the
+older Elit name), U18/J18 Div. 1, U16/J16 Regional and U16/J16 Div. 1 are selected
+separately. National/allsvenskan sources are not relabelled regional. Women's,
+girls', training and unrelated lower-division sources are excluded.
+
+The separate U16 Örebro/Västmanland district archive is included via its own
+published season navigation, while retaining its official district name. Its
+season is read from the unique explicitly open year in the source navigation;
+conflicting open years fail rather than choosing one. Reverse season labels
+are supported too. Extra empty trailing cells in older rosters do not shift the
+published full-DOB column. Individually unverified roster rows are quarantined
+without rejecting the remainder of a competition.
+
+`--legacy-indexes OFFICIAL_INDEX_MANIFEST --existing-cache PUBLIC_REPORT_CACHE`
+reads only explicitly published, in-scope historical HTML junior reports.
+`--identity-evidence PREPARED_PUBLIC_SOURCES [...]` can reuse the independently
+validated public roster evidence from another preparation run in the same
+season. It never accepts a player-registry export or substitutes a name-only
+identity match. Statistics still require the exact identity-source row in the DB.
+
+The optional `database_candidates` helper returns only public input row
+positions for exact current-registry name/DOB matches. No registry IDs, names or
+birthdates are exported by that query. The final `database_batch` independently
+repeats all identity and provenance guards; the preview is only an optimization.
+
+Verified production readback: 808 modern archive stages, 35 district stages,
+and 200 historical club reports (24 competitions), with no remaining navigation
+queue or fetch failures. All 4,015 current registry players were eligible.
+12,838 new junior statistic records were added. National/SM matches remain
+separate from regional matches; GRAET may have included those in its season
+totals. The source evidence remains visible and no source rows were deleted.
+The aggregate-only `junior-history-20261130-summary.json` records the readback;
+no registry export, source cache or generated import SQL is committed.
+
 ### Whole-registry TV-pucken and Hockeytvåan refresh (2026-11-30)
 
 `refresh_domestic_history.py --cache PUBLIC_CACHE --seeds COMPETITION_IDS_JSON`

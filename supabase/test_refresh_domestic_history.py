@@ -1,10 +1,17 @@
 import unittest
 from unittest.mock import patch
 from pathlib import Path
-from refresh_domestic_history import in_scope, database_batch, collect_one, checked_statistics, legacy_roster_rows
+from refresh_domestic_history import in_scope, database_batch, collect_one, checked_statistics, legacy_roster_rows, database_candidates
 
 
 class DomesticHistoryTests(unittest.TestCase):
+    def test_candidate_preview_returns_input_positions_not_registry_records(self):
+        sql=database_candidates([['test person','2000-01-01']],5000,True)
+        self.assertIn("'5000','test person','2000-01-01'",sql)
+        self.assertIn('json_agg(i.row_number::int',sql)
+        self.assertIn('p.same_identity=1 and p.same_name=1',sql)
+        self.assertNotIn('insert into',sql)
+
     def test_legacy_captain_column_does_not_shift_full_birthdate(self):
         page='<table>'+''.join('<th>'+h+'</th>' for h in ['No','','Name','Birthdate','Position'])+'<tr>'+''.join('<td>'+v+'</td>' for v in ['1','C','Example, Test','1988-05-13','LD'])+'</tr></table>'
         self.assertEqual(legacy_roster_rows(page,'District'),[('District','Example, Test','1988-05-13')])

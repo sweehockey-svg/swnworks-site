@@ -21,15 +21,18 @@ def merge_statistics(first, second):
 
 def source_metadata(page):
     label = re.search(r'<label>\s*(\d{4}-\d{2})\s*-\s*(.*?)</label>', page, re.S)
+    reverse_label = re.search(r'<label>\s*([^<]*?)\s*-\s*(\d{4}-\d{2})\s*</label>', page, re.S)
     selected = re.search(r'<option[^>]*selected[^>]*>\s*(\d{4}-\d{2})', page)
+    open_years=set(re.findall(r'<li\b[^>]*class="[^"]*\bopenItem\b[^"]*"[^>]*>\s*<a\b[^>]*>\s*(\d{4}-\d{2})\s*</a>',page,re.S|re.I))
+    open_year=next(iter(open_years)) if len(open_years)==1 else None
     heading = re.search(r'<h1\b[^>]*>(.*?)</h1>', page, re.S | re.I)
-    if not heading or not (label or selected):
+    if not heading or not (label or selected or reverse_label or open_year):
         raise ValueError('Missing explicit season/competition metadata')
-    season = (label.group(1) if label else selected.group(1)).replace('-', '/')
+    season = (label.group(1) if label else reverse_label.group(2) if reverse_label else selected.group(1) if selected else open_year).replace('-', '/')
     title = clean(heading.group(1))
     phase = 'playoffs' if re.search(r'slutspel|play.?off',title,re.I) else 'qualification' if re.search(r'play out|kval|qualification',title,re.I) else 'regular'
-    if label:
-        parent=clean(label.group(2))
+    if label or reverse_label:
+        parent=clean(label.group(2) if label else reverse_label.group(1))
         compact=lambda s:re.sub(r'\W+','',s.casefold())
         if compact(parent) not in compact(title):title=parent+' · '+title
     # Preserve competition detail (Norra, SuperElit, fortsättning, etc.).

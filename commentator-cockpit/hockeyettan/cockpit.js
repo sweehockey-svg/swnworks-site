@@ -3611,17 +3611,28 @@
     if(/TV[\s-]*pucken/i.test(text))return 'TV-pucken';
     if(/Hockey[\s-]*tv(?:å|a)an|\bDivision\s+2\b/i.test(text))return 'Hockeytvåan';
     if(/U20|J20|SuperElit/i.test(text))return 'U20';
-    if(/U18|J18/i.test(text))return /Allsvenskan/i.test(text)?'U18 Allsvenskan':/Region|Elit/i.test(text)?'U18 Regional':'U18';
-    if(/U16|J16/i.test(text))return 'U16';
+    if(/U18|J18/i.test(text))return historyJuniorCompetitionKey(text,18);
+    if(/U16|J16/i.test(text))return historyJuniorCompetitionKey(text,16);
     if(/Champions|\bCHL\b/i.test(text))return 'CHL';
     if(/SHL|Elitserien/i.test(text))return 'SHL';
     if(/Hockey\s*Ettan|All.?ettan/i.test(text))return 'Hockeyettan';
     if(/Allsvenskan/i.test(text))return 'Hockeyallsvenskan';
     return text.toLocaleLowerCase('sv-SE').replace(/[^a-zåäö0-9]/g,'');
   }
+  function historyJuniorCompetitionKey(text,age){
+    if(age===16&&/Örebro\/Västmanland/i.test(text)&&!/Region|Div/i.test(text))return 'U16 Örebro/Västmanland';
+    const parent=String(text).split(/[·,]/)[0];
+    const level=new RegExp('[UJ]'+age,'i').test(parent)&&/Region|Elit|Allsvenskan|Div/i.test(parent)?parent:String(text);
+    if(/\bDiv(?:ision)?[.\s]*1\b/i.test(level))return 'U'+age+' Div. 1';
+    if(/Region|Elit/i.test(level))return 'U'+age+' Regional';
+    if(/Allsvenskan/i.test(level))return 'U'+age+' Allsvenskan';
+    return 'U'+age;
+  }
   function historyClubKey(club){
-    const key=String(club||'').replace(/\s+(J20|J18|16U|SHL)$/i,'').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('sv-SE').replace(/[^a-z0-9]/g,'');
-    return ({'vasbyikhk':'vasbyik','mariestadbois':'mariestadboishc','asplovenhf':'asplovenhc','ifkarbogau18':'ifkarbogaik','ifkarbogau20':'ifkarbogaik'})[key]||key;
+    const normalize=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('sv-SE').replace(/[^a-z0-9]/g,'');
+    const text=String(club||''),raw=normalize(text),key=normalize(text.replace(/\s+(?:[UJ](?:16|18|20)|(?:16|18|20)U|SHL)$/i,''));
+    const aliases={'vasbyikhk':'vasbyik','mariestadbois':'mariestadboishc','asplovenhf':'asplovenhc','ifkarbogau18':'ifkarbogaik','ifkarbogau20':'ifkarbogaik','ifkarboga':'ifkarbogaik'};
+    return aliases[raw]||aliases[key]||key;
   }
   function mergePlayerHistory(items,graet){
     const rows=items.map(item=>({...item,sources:[...item.sources],graetSupplements:[]}));
@@ -3633,7 +3644,9 @@
         const covered=row.sources.some(source=>{
           const url=safeHistoryUrl(source.source_url);
           const stats=source.statistics?.entries||[source.statistics];
-          return isSwehockeyStatisticsUrl(url)&&historyCompetitionKey(source.league)===family&&stats.some(stat=>stat&&Number.isInteger(stat.games));
+          const primaryFamily=historyCompetitionKey(source.league);
+          const exactDistrictRow=primaryFamily==='U16 Örebro/Västmanland'&&family==='U16 Div. 1'&&entry.gamesPlayed>0&&stats.some(stat=>stat&&[['games','gamesPlayed'],['goals','goals'],['assists','assists'],['points','points'],['penalty_minutes','penaltyMinutes']].every(([a,b])=>Number.isInteger(stat[a])&&stat[a]===entry[b]));
+          return isSwehockeyStatisticsUrl(url)&&(primaryFamily===family||exactDistrictRow)&&stats.some(stat=>stat&&Number.isInteger(stat.games));
         });
         if(covered)continue;
         // Hide superseded foreign roster-only evidence in the merged view.
@@ -3684,7 +3697,7 @@
         if(group!==graets[0]&&!group.graetSupplements.length){graets[0].sources.push(...group.sources);groups.delete(key);}
       }
     }
-    return [...groups.entries()].map(([key,group])=>({...group,displayCompetition:/^U18 /.test(key)?key:undefined}));
+    return [...groups.entries()].map(([key,group])=>({...group,displayCompetition:/^U(?:16|18) /.test(key)?key:undefined}));
   }
   function mergedPlayerHistoryHtml(items,graet){
     return mergePlayerHistory(items,graet).flatMap(splitHistoryCompetitions).map(rosterHistoryRowHtml).join('');
@@ -3739,7 +3752,7 @@
       if(!isSwehockeyStatisticsUrl(source.source_url))continue;
       const league=String(source.league||'');
       const competitionKey=historyCompetitionKey(league);
-      const family=['TV-pucken','Hockeytvåan'].includes(competitionKey)?competitionKey:/U20|J20|SuperElit/i.test(league)?'U20':/U18|J18/i.test(league)?'U18':/U16|J16/i.test(league)?'U16':/SHL|Elitserien/i.test(league)?'SHL':/Hockeyettan|Allettan/i.test(league)?'Hockeyettan':/HockeyAllsvenskan|Allsvenskan/i.test(league)?'Hockeyallsvenskan':league;
+      const family=['TV-pucken','Hockeytvåan'].includes(competitionKey)||/^U(?:16|18) (?:Regional|Div\. 1)$/.test(competitionKey)?competitionKey:/U20|J20|SuperElit/i.test(league)?'U20':/U18|J18/i.test(league)?'U18':/U16|J16/i.test(league)?'U16':/SHL|Elitserien/i.test(league)?'SHL':/Hockeyettan|Allettan/i.test(league)?'Hockeyettan':/HockeyAllsvenskan|Allsvenskan/i.test(league)?'Hockeyallsvenskan':league;
       for(const stat of source.statistics?.entries||[source.statistics]){
         if(!stat||!['regular','playoffs','qualification','tournament_total'].includes(stat.phase))continue;
         const kind=stat.kind==='goalie'?'goalie':'skater',identity=source.source_url+'|'+kind;

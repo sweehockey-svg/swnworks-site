@@ -18,6 +18,24 @@ test('official TV-pucken and Hockeytvåan replace GRAET despite source title dif
     assert.equal(merged[0].graetSupplements.length,0);
   }
 });
+
+test('all four regional and division-one junior levels remain distinct',()=>{
+  const c=context();
+  for(const [title,expected] of [['J18 Elit Västra','U18 Regional'],['J18 Division 1, Region Öst','U18 Div. 1'],['U16 Region Örebro/Västmanland','U16 Regional'],['U16 Div.1','U16 Div. 1'],['U18 Div 1 · Play Off till J18 Elit','U18 Div. 1'],['U18 Regional · Kval till J18 Allsvenskan','U18 Regional']])assert.equal(c.historyCompetitionKey(title),expected);
+  assert.equal(c.historyClubKey('Fagersta AIK 18U'),c.historyClubKey('Fagersta AIK'));
+  assert.equal(c.historyClubKey('Västerås IK U16'),c.historyClubKey('Västerås IK'));
+  const base=[primary('2019/20','Fagersta AIK','J18 Division 1, Region Väst',{games:4,goals:0,assists:0,points:0})];
+  const merged=c.mergePlayerHistory(base,{rows:[supplement('2019/20','Fagersta AIK 18U','U18 Div. 1')]});
+  assert.equal(merged.length,1);assert.equal(merged[0].graetSupplements.length,0);
+});
+
+test('district U16 report replaces identical GRAET numbers without inventing its division name',()=>{
+  const c=context(),base=[primary('2019/20','Fagersta AIK','U16 Örebro/Västmanland',{games:13,goals:8,assists:6,points:14,penalty_minutes:60})];
+  const row={...supplement('2019/20','Fagersta AIK U16','U16 Div.1'),gamesPlayed:13,goals:8,assists:6,points:14,penaltyMinutes:60};
+  assert.equal(c.mergePlayerHistory(base,{rows:[row]})[0].graetSupplements.length,0);
+  assert.equal(c.historyCompetitionKey(base[0].sources[0].league),'U16 Örebro/Västmanland');
+  assert.equal(c.mergePlayerHistory(base,{rows:[{...row,gamesPlayed:14}]})[0].graetSupplements.length,1);
+});
 test('only reviewed profiles can request data',async()=>{const c=context({fetch:()=>{throw Error('Unexpected request');}});assert.equal(await c.loadGraetHistory('unknown-player'),null);assert.equal(c.expected['78472350-786f-416f-8417-c5f2e9761d3d'].slug,'romans-semjonovs');});
 test('rejects incorrect identity and duplicate rows',()=>{const c=context(),{profile,payload}=fixture();for(const bad of [{...profile.data,birthYear:2004},{...profile.data,slug:'wrong'},{...profile.data,profileUrl:'https://evil.example/'}])assert.throws(()=>c.validateGraetHistory({data:bad},payload,c.expected[id]));assert.throws(()=>c.validateGraetHistory(profile,{...payload,data:[...payload.data,...payload.data]},c.expected[id]));});
 test('zero and missing statistics remain distinct and HTML is escaped',()=>{const c=context(),f=fixture();f.payload.data[0].team='<img src=x onerror=alert(1)>';const result=c.validateGraetHistory(f.profile,f.payload,c.expected[id]);const html=c.graetHistoryRowHtml(result.rows[0],result.profileUrl);assert.match(html,/<small>Mål<\/small><b>0<\/b>/);assert.match(html,/<small>Utv.min<\/small><b>–<\/b>/);assert.match(html,/Data: GRAET/);assert.doesNotMatch(html,/<img /);});

@@ -57,6 +57,7 @@ def discover_competitions(page, min_year=1990, max_year=2026):
         return []
     local = page[start:end]
     ids = [int(cid) for cid in re.findall(r'/ScheduleAndResults/Overview/(\d+)', local)]
+    ids += [int(cid) for cid in re.findall(r'/District/[^"<>?#]+?/ScheduleAndResults/(?:Schedule|Overview)/(\d+)',local)]
     ids += [int(cid) for cid, year in re.findall(r'<option[^>]*value="/ScheduleAndResults/[^/]+/(\d+)"[^>]*>\s*(\d{4})-\d{2}', local) if min_year <= int(year) <= max_year]
     return list(dict.fromkeys(ids))
 

@@ -1,0 +1,67 @@
+{
+  "run_date": "2026-11-30",
+  "registry_players_checked": 4015,
+  "modern_competitions_checked": 808,
+  "modern_remaining": 0,
+  "modern_failed_fetches": 0,
+  "district_competitions_checked": 35,
+  "district_remaining": 0,
+  "district_failed_fetches": 0,
+  "legacy_competitions_checked": 24,
+  "legacy_club_reports": 200,
+  "legacy_failed_fetches": 0,
+  "matched_roster_source_rows": 17430,
+  "matched_statistic_source_rows": 15238,
+  "new_roster_records": 13571,
+  "new_junior_statistic_records": 12838,
+  "all_junior_before": {
+    "rows": 10946,
+    "statistics": 4871,
+    "players": 1706,
+    "statistic_players": 1367
+  },
+  "all_junior_after": {
+    "rows": 37280,
+    "statistics": 17709,
+    "players": 3199,
+    "statistic_players": 2930
+  },
+  "families": [
+    {
+      "family": "U16 Div. 1",
+      "statistics": 218,
+      "players": 117
+    },
+    {
+      "family": "U16 Örebro/Västmanland",
+      "statistics": 214,
+      "players": 122
+    },
+    {
+      "family": "U16 Regional",
+      "statistics": 1698,
+      "players": 955
+    },
+    {
+      "family": "U18 Div. 1",
+      "statistics": 6520,
+      "players": 2006
+    },
+    {
+      "family": "U18 Regional",
+      "statistics": 6612,
+      "players": 2151
+    }
+  ],
+  "missing_identity_sources": 0,
+  "registry_exports_created": false,
+  "permissions_changed": false,
+  "deleted_records": 0,
+  "limitations": [
+    "All current registry players were eligible; no guarantee that every career source is published or has an unambiguous identity.",
+    "Unverified same-season full-DOB evidence is not inferred; GRAET remains a labelled fallback.",
+    "Regional, division-one, national/SM and district labels remain distinct.",
+    "The public district source uses its official Örebro/Västmanland name rather than inventing a division label.",
+    "This is a repeatable on-demand import, not a newly scheduled service."
+  ]
+}

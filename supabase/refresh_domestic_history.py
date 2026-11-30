@@ -28,6 +28,14 @@ def in_scope(title):
     return bool(re.search(r'TV[\s-]*pucken|Hockey[\s-]*tv(?:å|a)an|\bDivision\s+2\b', title, re.I)) and not re.search(r'dam|flick|girls|tränings|preseason', title, re.I)
 
 
+def navigation_scope(title):
+    return in_scope(title)
+
+
+def discover_region_seeds(root):
+    return set()
+
+
 def checked_statistics(page):
     """Quarantine a malformed public row, without losing its whole competition."""
     heading, headers, rows, rejected = '', '', [], []
@@ -46,6 +54,17 @@ def checked_statistics(page):
     return rows,rejected
 
 
+def checked_roster(page):
+    validator=RosterValidator();validator.feed(page)
+    rows,rejected=[],[]
+    for club,name,dob in parse_roster(page):
+        if valid_birth_date(dob) and (club,key(name),dob) in validator.rows:
+            rows.append((club,name,dob))
+        else:
+            rejected.append({'club':club,'name':name,'reason':'full DOB/club/name not independently verified'})
+    return rows,rejected
+
+
 def legacy_roster_rows(page,club):
     """Old reports have an extra captain column: use their published headers."""
     result=[]
@@ -56,6 +75,8 @@ def legacy_roster_rows(page,club):
             continue
         for row in re.findall(r'<tr\b[^>]*>(.*?)</tr>',table,re.S|re.I):
             cells=[clean(x) for x in re.findall(r'<td\b[^>]*>(.*?)</td>',row,re.S|re.I)]
+            if len(cells)>len(headers) and not any(cells[len(headers):]):
+                cells=cells[:len(headers)]
             if len(cells)==len(headers) and valid_birth_date(cells[birth]):
                 name=cells[headers.index('Name')]
                 if ',' in name:
@@ -86,21 +107,21 @@ def collect_one(root, cid):
             page = fetch(root, 'Navigation', cid)
             # Aggregate pages provide navigation but no player evidence.
             label = re.search(r'<label>\s*\d{4}-\d{2}\s*-\s*(.*?)</label>', page, re.S)
-            if not label or not in_scope(label[1]):
+            if not label or not navigation_scope(label[1]):
                 result['excluded'] = True
                 return result
             result['links'] = discover_competitions(page)
             result['navigation_only'] = True
             return result
         if not in_scope(title):
-            result['excluded'] = True
+            if navigation_scope(title):
+                result.update(links=discover_competitions(page),navigation_only=True)
+            else:
+                result['excluded'] = True
             return result
         result.update(season=season, league=title, links=discover_competitions(page))
-        roster = list(parse_roster(page))
-        validator = RosterValidator()
-        validator.feed(page)
-        if not {(club, key(name), dob) for club, name, dob in roster} <= validator.rows:
-            raise ValueError('Independent roster identity validation failed')
+        roster,rejected_rosters=checked_roster(page)
+        result['rejected_roster_rows']=rejected_rosters
         result['roster_rows'] = len(roster)
         stats_page = fetch(root, 'PlayersByTeam', cid)
         stats_season, stats_title, _ = source_metadata(stats_page)
@@ -116,7 +137,7 @@ def collect_one(root, cid):
 
 def collect(root, seeds, limit):
     root.mkdir(parents=True, exist_ok=True)
-    queue, seen, reports = set(seeds) | {12340, 16063}, set(), []
+    queue, seen, reports = set(seeds) | {12340, 16063} | discover_region_seeds(root), set(), []
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
         while queue and len(seen) < limit:
             batch = sorted(queue - seen)[:min(24, limit-len(seen))]
@@ -175,7 +196,27 @@ def collect_legacy_tv(root, menu):
     return reports
 
 
-def prepare(root, identity_roots=()):
+def read_identity_source(path):
+    try:
+        page=path.read_text(encoding='utf-8')
+        season,league,_=source_metadata(page)
+        roster,_=checked_roster(page)
+        return int(path.stem.split('-')[-1]),season,league,roster
+    except (ValueError,UnicodeError):
+        return None
+
+
+def read_statistics_source(path):
+    if not path.exists():return None
+    page=path.read_text(encoding='utf-8')
+    try:
+        metadata=source_metadata(page)
+    except ValueError:return None
+    rows,rejected=checked_statistics(page)
+    return metadata,rows,rejected
+
+
+def prepare(root, identity_roots=(), identity_evidence=()):
     """Return public source evidence; never read a registry export."""
     identities = collections.defaultdict(list)
     pages = {}
@@ -184,47 +225,46 @@ def prepare(root, identity_roots=()):
         for path in directory.rglob('*.html'):
             if re.fullmatch(r'(?:TeamRoster-)?\d+', path.stem):
                 paths.append(path)
-    for number,path in enumerate(paths):
-        if number%50==0:
-            print('Identity sources',number,'/',len(paths),file=sys.stderr,flush=True)
-        try:
-            page = path.read_text(encoding='utf-8')
-            season, source_league, _ = source_metadata(page)
-            cid = int(path.stem.split('-')[-1])
-            roster = list(parse_roster(page))
-            roster = [row for row in roster if valid_birth_date(row[2])]
-            validator = RosterValidator(); validator.feed(page)
-            if not {(club,key(name),dob) for club,name,dob in roster} <= validator.rows:
-                continue
+    with concurrent.futures.ProcessPoolExecutor(max_workers=4) as pool:
+        for number,result in enumerate(pool.map(read_identity_source,paths,chunksize=4)):
+            if number%50==0:
+                print('Identity sources',number,'/',len(paths),file=sys.stderr,flush=True)
+            if result is None:continue
+            cid,season,source_league,roster=result
             for club,name,dob in roster:
                 identities[(season,key(name))].append((dob,club,BASE+'Teams/Info/TeamRoster/'+str(cid),source_league))
-            if path.parent == root:
-                pages[cid] = (page,roster)
-        except (ValueError, UnicodeError):
-            continue
+            if paths[number].parent == root:
+                pages[cid] = (season,source_league,roster)
+    for evidence in identity_evidence:
+        # Reuse public roster evidence already checked independently by this
+        # importer, not a registry export or a name-only identity shortcut.
+        for name,dob,season,club,league,url in json.loads(evidence.read_text(encoding='utf-8'))[0]:
+            if valid_birth_date(dob) and re.fullmatch(r'https://stats[.]swehockey[.]se/Teams/Info/TeamRoster/\d+|https://historical[.]stats[.]swehockey[.]se/\d{4}/html/[A-Za-z0-9_-]+/page\d{4}[.]html',url):
+                identities[(season,key(name))].append((dob,club,url,league))
     rosters, statistics, skipped = [], [], []
     legacy_manifest=root/'legacy-coverage.json'
     legacy_reports=json.loads(legacy_manifest.read_text(encoding='utf-8')) if legacy_manifest.exists() else []
     legacy_seasons={s['season'] for r in legacy_reports if not r['failures'] for s in r['teams']}
-    for number,(cid,(page,roster)) in enumerate(sorted(pages.items())):
+    ids=sorted(pages)
+    with concurrent.futures.ProcessPoolExecutor(max_workers=4) as pool:
+        parsed_statistics=dict(zip(ids,pool.map(read_statistics_source,[root/f'PlayersByTeam-{cid}.html' for cid in ids],chunksize=4)))
+    for number,cid in enumerate(ids):
         if number%50==0:
             print('Statistics sources',number,'/',len(pages),file=sys.stderr,flush=True)
-        season, league, _ = source_metadata(page)
+        season,league,roster=pages[cid]
         if not in_scope(league):
             continue
         if re.search(r'TV[\s-]*pucken',league,re.I) and season in legacy_seasons:
             continue  # Published tournament totals replace overlapping modern groups.
         for club,name,dob in set(roster):
             rosters.append([key(name),dob,season,club,league,BASE+'Teams/Info/TeamRoster/'+str(cid)])
-        stats_path = root/f'PlayersByTeam-{cid}.html'
-        if not stats_path.exists():
+        parsed=parsed_statistics[cid]
+        if parsed is None:
             continue
-        stat_page = stats_path.read_text(encoding='utf-8')
-        stat_season,title,phase = source_metadata(stat_page)
+        (stat_season,title,phase),stat_rows,rejected=parsed
         if stat_season != season or not in_scope(title):
             continue
         grouped, conflicts = {}, set()
-        stat_rows,rejected=checked_statistics(stat_page)
         skipped.extend({'competition':cid,**row} for row in rejected)
         for club,name,stats in stat_rows:
             namekey=key(re.sub(r'\*+$','',name).strip()); identity=(club,namekey)
@@ -265,7 +305,7 @@ def prepare_legacy(root,legacy_reports):
                 stat_rows,rejected=checked_statistics(normalize_tables(stat_page,club))
                 skipped.extend({'source_url':source['source_url'],**row} for row in rejected)
                 for _,name,stats in stat_rows:
-                    name=key(name);stats['phase']='tournament_total'
+                    name=key(name);stats['phase']=source.get('phase','tournament_total')
                     try:
                         grouped[name]=merge_statistics(grouped[name],stats) if name in grouped else stats
                     except ValueError:
@@ -278,6 +318,19 @@ def prepare_legacy(root,legacy_reports):
                     statistics.append([name,next(iter(births[name])),season,club,league,source['source_url'],json.dumps(stats),source['roster_url']])
     rosters=list({(r[0],r[1],r[2],r[3],r[5]):r for r in rosters}.values())
     return rosters,statistics,skipped
+
+
+def registry_match_sql():
+    normal="lower(btrim(regexp_replace(translate(normalize(display_name,NFC),'-‐‑','   '),'[[:space:]]+',' ','g')))"
+    return f"select id,birth_date,{normal} as name,count(*) over(partition by {normal},birth_date) as same_identity,count(*) over(partition by {normal}) as same_name from public.players"
+
+
+def database_candidates(rows,offset=0,statistics=False):
+    """Return public input row positions only, never private registry columns."""
+    if not rows:raise ValueError('Empty candidate batch')
+    values=',\n'.join('('+','.join(map(quote,[str(offset+i),row[0],row[1]]))+')' for i,row in enumerate(rows))
+    guard=' and p.same_name=1' if statistics else ''
+    return f"with incoming(row_number,name,birth_date) as (values\n{values}\n),registry as ({registry_match_sql()}) select coalesce(json_agg(i.row_number::int order by i.row_number::int),'[]'::json) as eligible from incoming i join registry p on p.name=i.name and p.birth_date=i.birth_date::date where p.same_identity=1{guard};"
 
 
 def database_batch(rows, statistics=False):
@@ -295,8 +348,7 @@ def database_batch(rows, statistics=False):
         rows=compact
     columns='name,birth_date,season,club,league,source_url'+(',statistics,identity_source' if statistics else '')
     values=',\n'.join('('+','.join(map(quote,row))+')' for row in rows)
-    normal="lower(btrim(regexp_replace(translate(normalize(display_name,NFC),'-‐‑','   '),'[[:space:]]+',' ','g')))"
-    registry=f"select id,birth_date,{normal} as name,count(*) over(partition by {normal},birth_date) as same_identity,count(*) over(partition by {normal}) as same_name from public.players"
+    registry=registry_match_sql()
     guard=" and p.same_name=1 and exists(select 1 from public.swehockey_player_history h where h.player_id=p.id and h.source_url=i.identity_source and h.season=i.season)" if statistics else ''
     fields='player_id,season,club,league,source_url'+(',statistics' if statistics else '')
     selected='p.id,i.season,i.club,i.league,i.source_url'+(",i.statistics::jsonb || jsonb_build_object('identity_source_url',i.identity_source,'identity_method','unique_historical_name_and_same_season_birth_date')" if statistics else '')
@@ -317,6 +369,7 @@ def run():
     p.add_argument('--cache',required=True);p.add_argument('--seeds')
     p.add_argument('--limit',type=int,default=2000)
     p.add_argument('--identity-roots',nargs='*',default=[])
+    p.add_argument('--identity-evidence',nargs='*',default=[],help='Previously validated public source preparation caches; never registry exports')
     p.add_argument('--legacy-menu',help='Saved official historical menu; imports its published 2003/04-2011/12 TV-pucken reports')
     p.add_argument('--emit',choices=['rosters','statistics','summary'])
     p.add_argument('--batch',type=int,default=0);p.add_argument('--batch-size',type=int,default=200)
@@ -331,10 +384,11 @@ def run():
     else:
         prepared=root/'prepared-public-sources.json'
         newest=max((p.stat().st_mtime for p in root.glob('*') if p!=prepared),default=0)
+        newest=max([newest]+[Path(p).stat().st_mtime for p in a.identity_evidence])
         if prepared.exists() and prepared.stat().st_mtime>=newest:
             roster,stats,skipped=json.loads(prepared.read_text(encoding='utf-8'))
         else:
-            roster,stats,skipped=prepare(root,[Path(x) for x in a.identity_roots])
+            roster,stats,skipped=prepare(root,[Path(x) for x in a.identity_roots],[Path(x) for x in a.identity_evidence])
             # Public source rows only: never a database player export or UUIDs.
             prepared.write_text(json.dumps([roster,stats,skipped],ensure_ascii=False),encoding='utf-8')
         if a.emit=='summary':
