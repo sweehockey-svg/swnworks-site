@@ -1,5 +1,53 @@
 # Swehockey roster history
 
+### Whole-registry TV-pucken and Hockeytvåan refresh (2026-11-30)
+
+`refresh_domestic_history.py --cache PUBLIC_CACHE --seeds COMPETITION_IDS_JSON`
+follows official season/group navigation for TV-pucken Pojkar and Hockeytvåan.
+The optional seed file contains only competition IDs (for example, the distinct
+numeric source IDs already in history), never player records. The built-in seeds
+also find TV-pucken and Hockeytvåan even when they have no existing history rows.
+Three fetch workers, a 24-hour public report cache and a real `--limit` bound
+are used. Check `coverage.json`: `remaining` must be zero before describing the
+discovered-source run as complete. Empty sources and exclusions remain explicit.
+
+`--legacy-menu SAVED_OFFICIAL_MENU` additionally follows published TV-pucken
+report links for 2003/04–2011/12. It pairs roster/statistics reports by club and
+preserves full DOB evidence. Where a complete legacy tournament exists, its
+tournament totals replace overlapping modern groups in this import, rather
+than counting the same games twice. This does not assert coverage of archives
+older than the supported reports or competitions absent from official menus.
+
+Use `--emit summary --identity-roots REVIEWED_ROSTER_CACHE [...]` to prepare
+public source rows and see source coverage. Source rows with invalid statistics,
+conflicting roles or absent/ambiguous same-season full DOBs are quarantined,
+not set to zero. One bad source row no longer aborts an entire competition.
+Public preparation cache contains no database UUIDs or registry exports.
+
+`--emit rosters|statistics --batch N --batch-size 2000` emits guarded SQL for
+review/application by an administrator. Apply every roster batch before the
+statistic batches. Full names and DOBs are matched inside Postgres against the
+current registry, so **every registry player** is eligible without exporting a
+fresh copy of the registry. Duplicate registry identities are rejected;
+statistics additionally require a unique registry name and the exact official
+same-season identity-source row. SQL returns source/matched/written counts.
+Read back the inserted sources and counts after application. No rows are deleted,
+and no RLS, grants or database write permissions are widened.
+
+This is a repeatable on-demand whole-registry import, not a newly scheduled
+automatic job. A successful run covers the discovered readable sources, not a
+guarantee that every player's entire career is available from Swehockey.
+
+Verified production run: all 4,015 current registry players were eligible for
+matching against 464 modern competitions and 204 historical district reports
+(nine TV-pucken seasons). No discovered competitions remain queued and no
+source fetch failures remain. Three malformed statistic rows were quarantined.
+The production readback contains 15,444 statistical source records for 3,027
+players, up from 1,855 records (+13,589). Of those, 13,164 are Hockeytvåan and
+2,280 TV-pucken. Every checked same-season identity-source link exists.
+The aggregate-only `domestic-history-20261130-summary.json` records the audit;
+no player export, public report cache or generated SQL is committed.
+
 `swehockey_player_history.sql` defines imported, read-only history for active
 commentator accounts. Only the trusted importer writes records. Personal
 additions remain in `commentator_player_history`.

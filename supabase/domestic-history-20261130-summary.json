@@ -1,0 +1,64 @@
+{
+  "run_date": "2026-11-30",
+  "registry_players_checked": 4015,
+  "modern": {
+    "competitions_checked": 464,
+    "remaining": 0,
+    "failed_sources": 0,
+    "readable_statistics_sources": 410,
+    "quarantined_malformed_statistic_rows": 3
+  },
+  "legacy_tv_pucken": {
+    "seasons": 9,
+    "season_range": "2003/04–2011/12",
+    "district_reports": 204,
+    "failed_reports": 0
+  },
+  "public_source_candidates": {
+    "rosters": 96891,
+    "statistics": 79734,
+    "unverified_source_rows_not_imported": 13722
+  },
+  "database_before": {
+    "rows": 14722,
+    "players": 2188,
+    "statistics": 1855
+  },
+  "database_after": {
+    "rows": 32598,
+    "players": 3247,
+    "statistics": 15444,
+    "statistic_players": 3027,
+    "statistic_sources": 462,
+    "first_season": "2003/04",
+    "last_season": "2026/27"
+  },
+  "families": [
+    {
+      "family": "Hockeytvåan",
+      "statistics": 13164,
+      "players": 2581
+    },
+    {
+      "family": "TV-pucken",
+      "statistics": 2280,
+      "players": 1291
+    }
+  ],
+  "net_new_statistic_records": 13589,
+  "missing_identity_sources": 0,
+  "checks": {
+    "python_tests_passed": 45,
+    "roster_batches": 49,
+    "statistics_batches": 40,
+    "registry_export_created": false,
+    "permissions_changed": false,
+    "deleted_rows": 0
+  },
+  "limitations": [
+    "Every current registry player was eligible for exact-name/full-DOB matching; no claim that every player played in these competitions.",
+    "Coverage is limited to the readable discovered official sources, not all possible historical competitions.",
+    "Archives older than 2003/04 are outside this runner; absent/ambiguous identities are not guessed.",
+    "This is an on-demand whole-registry refresh, not a newly scheduled automatic service."
+  ]
+}
