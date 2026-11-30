@@ -3687,9 +3687,9 @@
       const numeric=group.sources.filter(source=>source.statistics);
       // An explicit national parent is not an unspecified regional playoff.
       // Keep its SM games on a separate row even with only one regional group.
-      if(numeric.some(source=>/Nationell|Allsvenskan/i.test(source.league)))continue;
+      const nationalParent=numeric.some(source=>/Nationell|Allsvenskan/i.test(source.league));
       if(!numeric.every(source=>(source.statistics.entries||[source.statistics]).every(stat=>stat.phase==='playoffs')))continue;
-      const candidates=[...groups.keys()].filter(other=>other!==key&&other.startsWith(key+' ')&&groups.get(other).sources.some(source=>source.statistics));
+      const candidates=[...groups.keys()].filter(other=>other!==key&&other.startsWith(key+' ')&&(!nationalParent||/ Allsvenskan$/.test(other))&&groups.get(other).sources.some(source=>source.statistics));
       if(candidates.length===1){get(candidates[0]).sources.push(...group.sources);groups.delete(key);}
     }
     for(const supplement of item.graetSupplements||[])get(historyCompetitionKey(supplement.league)).graetSupplements.push(supplement);
