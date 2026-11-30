@@ -29,6 +29,14 @@ test('all four regional and division-one junior levels remain distinct',()=>{
   assert.equal(merged.length,1);assert.equal(merged[0].graetSupplements.length,0);
 });
 
+test('2020 U16 Elit source replaces the corresponding GRAET regional row',()=>{
+  const c=context(),base=[primary('2020/21','Västerås IK','U16 Regional · U16 Elit Västra',{games:8,goals:0,assists:2,points:2,penalty_minutes:10},'https://stats.swehockey.se/Teams/Info/PlayersByTeam/11670')];
+  const row={...supplement('2020/21','Västerås IK U16','U16 Region'),gamesPlayed:8,goals:0,assists:2,points:2,penaltyMinutes:10};
+  const merged=c.mergePlayerHistory(base,{rows:[row]});
+  assert.equal(merged.length,1);assert.equal(merged[0].graetSupplements.length,0);
+  assert.equal(c.historyTotalsText(merged[0].sources),'8 M · 0 mål · 2 assist · 2 P');
+});
+
 test('explicit national SM games are not folded into a regional junior row',()=>{
   const c=context(),item=primary('2023/24','Västerås IK','U18 Regional · J18 Region Väst',{phase:'regular',games:32,goals:2,assists:6,points:8});
   item.sources.push({...item.sources[0],source_url:'https://stats.swehockey.se/Teams/Info/PlayersByTeam/15648',league:'U18 Nationell · J18 SM-slutspel',statistics:{phase:'playoffs',games:2,goals:0,assists:1,points:1}});

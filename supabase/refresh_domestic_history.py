@@ -114,7 +114,11 @@ def collect_one(root, cid):
             result['navigation_only'] = True
             return result
         if not in_scope(title):
-            if navigation_scope(title):
+            parent_label=re.search(r'<label>\s*\d{4}-\d{2}\s*-\s*(.*?)</label>',page,re.S)
+            # An excluded default stage (e.g. preseason) can still be the
+            # entry point to a valid season. Follow its published siblings,
+            # but never import that excluded stage's player statistics.
+            if navigation_scope(title) or (parent_label and navigation_scope(clean(parent_label[1]))):
                 result.update(links=discover_competitions(page),navigation_only=True)
             else:
                 result['excluded'] = True

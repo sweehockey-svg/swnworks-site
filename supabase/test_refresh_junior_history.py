@@ -1,9 +1,21 @@
 import unittest
+from unittest.mock import patch
+from pathlib import Path
 from refresh_junior_history import junior_level,regional_seeds,navigation_scope
 from import_swehockey_statistics import source_metadata
 
 
 class JuniorLevelTests(unittest.TestCase):
+    def test_preseason_default_keeps_regular_season_navigation_without_importing_preseason(self):
+        import refresh_domestic_history as shared
+        from refresh_junior_history import navigation_scope
+        page='<select onchange="doNavigate(this)"></select><label>2020-21 - U16 Regional</label><h1>Träningsmatcher U16 Regional</h1><a href="/ScheduleAndResults/Overview/11670">U16 Elit Västra</a><div id="RefreshContent">'
+        with patch.object(shared,'fetch',return_value=page),patch.object(shared,'in_scope',side_effect=lambda title:junior_level(title) is not None),patch.object(shared,'navigation_scope',side_effect=navigation_scope):
+            result=shared.collect_one(Path('.'),12239)
+        self.assertTrue(result['navigation_only'])
+        self.assertIn(11670,result['links'])
+        self.assertNotIn('statistics_rows',result)
+
     def test_district_open_year_is_unique_and_closed_years_are_not_used(self):
         page='<li class="closedItem"><a>2020-21</a></li><li class="openItem"><a>2019-20</a></li><h1>U16 Örebro/Västmanland</h1>'
         self.assertEqual(source_metadata(page)[0],'2019/20')

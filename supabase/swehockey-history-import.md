@@ -2,6 +2,15 @@
 
 ### Whole-registry junior regional / division-one import (2026-11-30)
 
+Default-stage navigation repair: U16 Regional 2020/21 entry 12239 opens an
+excluded preseason stage by default, but links the ordinary U16 Elit Västra
+competition 11670. The crawler must traverse an in-scope parent category's
+published siblings even when the default stage itself is excluded. It still
+does not import preseason statistics. This repair imported the whole ordinary
+competition against the current registry: 60 new roster and 52 new statistical
+source records, with full DOB/name and same-season provenance guards retained.
+The aggregate-only `u16-2020-default-stage-repair-summary.json` records the run.
+
 `refresh_junior_history.py --cache PUBLIC_CACHE --seeds COMPETITION_IDS_JSON`
 uses the same guarded import and public-source preparation as the domestic
 runner below. It discovers the published junior category links for all regions,

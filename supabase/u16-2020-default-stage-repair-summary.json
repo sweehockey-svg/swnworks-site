@@ -1,0 +1,19 @@
+{
+  "run_date": "2026-11-30",
+  "excluded_default_entry": 12239,
+  "ordinary_competition": 11670,
+  "season": "2020/21",
+  "league": "U16 Regional · U16 Elit Västra",
+  "cause": "Excluded preseason default page stopped traversal of the valid parent season's published sibling links.",
+  "repair": "Keep excluded stages out of imported statistics, but follow valid parent-category season navigation.",
+  "public_roster_rows": 167,
+  "verified_source_statistic_candidates": 153,
+  "source_rows_without_unique_same_season_DOB": 11,
+  "new_registry_roster_records": 60,
+  "new_registry_statistic_records": 52,
+  "registry_matching": "All current registry players, exact unique full name and DOB; statistics require the official same-season identity-source row.",
+  "preseason_statistics_imported": false,
+  "registry_exports_created": false,
+  "permissions_changed": false,
+  "deleted_rows": 0
+}
