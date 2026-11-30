@@ -3712,20 +3712,38 @@
       const fields=goalie?['games','save_percentage','goals_against_average','saves','goals_against']:['games','goals','assists','points','penalty_minutes','plus_minus'];
       const labels=goalie?['M (spelat)','Räddn.%','GAA','Räddningar','Insläppta']:['M','Mål','Assist','Poäng','Utv.min','+/−'];
       return '<table class="player-history-statistics-table">'+(goalie?'<caption>Målvaktsstatistik</caption>':'')+'<thead><tr><th scope="col">Tävling / seriedel</th>'+labels.map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody>'+group.map(source=>{
-        const s=source.statistics,phase={regular:'Grundserie',playoffs:'Slutspel',qualification:'Kval',tournament_total:'Turnering totalt'}[s.phase]||'Seriedel';
+        const s=source.statistics,phase=historyTournamentTotalRank(source,s)?'Turnering totalt':{regular:'Grundserie',playoffs:'Slutspel',qualification:'Kval',tournament_total:'Turnering totalt'}[s.phase]||'Seriedel';
         return '<tr><td>'+esc(source.league)+' · '+phase+'</td>'+fields.map(field=>'<td>'+esc(typeof s[field]==='number'&&Number.isFinite(s[field])?s[field]:'–')+'</td>').join('')+'</tr>';
       }).join('')+'</tbody></table>';
     }).join('')+'</div>';
   }
+  function historyTournamentTotalRank(source,stat){
+    if(historyCompetitionKey(source.league)!=='TV-pucken')return 0;
+    if(stat?.phase==='tournament_total')return 2;
+    // The bare competition heading is Swehockey's tournament aggregate.
+    // Group/playoff headings are retained as provenance, not added to it.
+    return /^TV[\s-]*pucken(?:\s+(?:pojkar|boys))?$/i.test(String(source.league||'').trim())?1:0;
+  }
   function historyTotalsGroups(sources){
     const groups=new Map(),seen=new Set();
+    const tournamentRanks=new Map();
+    for(const source of sources){
+      if(!isSwehockeyStatisticsUrl(source.source_url))continue;
+      for(const stat of source.statistics?.entries||[source.statistics]){
+        if(!stat||!Number.isInteger(stat.games))continue;
+        const kind=stat.kind==='goalie'?'goalie':'skater',rank=historyTournamentTotalRank(source,stat);
+        tournamentRanks.set(kind,Math.max(tournamentRanks.get(kind)||0,rank));
+      }
+    }
     for(const source of sources){
       if(!isSwehockeyStatisticsUrl(source.source_url))continue;
       const league=String(source.league||'');
-      const family=/U20|J20|SuperElit/i.test(league)?'U20':/U18|J18/i.test(league)?'U18':/U16|J16/i.test(league)?'U16':/SHL|Elitserien/i.test(league)?'SHL':/Hockeyettan|Allettan/i.test(league)?'Hockeyettan':/HockeyAllsvenskan|Allsvenskan/i.test(league)?'Hockeyallsvenskan':league;
+      const competitionKey=historyCompetitionKey(league);
+      const family=['TV-pucken','Hockeytvåan'].includes(competitionKey)?competitionKey:/U20|J20|SuperElit/i.test(league)?'U20':/U18|J18/i.test(league)?'U18':/U16|J16/i.test(league)?'U16':/SHL|Elitserien/i.test(league)?'SHL':/Hockeyettan|Allettan/i.test(league)?'Hockeyettan':/HockeyAllsvenskan|Allsvenskan/i.test(league)?'Hockeyallsvenskan':league;
       for(const stat of source.statistics?.entries||[source.statistics]){
         if(!stat||!['regular','playoffs','qualification','tournament_total'].includes(stat.phase))continue;
         const kind=stat.kind==='goalie'?'goalie':'skater',identity=source.source_url+'|'+kind;
+        if(family==='TV-pucken'&&historyTournamentTotalRank(source,stat)<(tournamentRanks.get(kind)||0))continue;
         if(seen.has(identity))continue;
         seen.add(identity);
         const key=family+'|'+kind;
@@ -3776,9 +3794,10 @@
     const statistics=historyStatisticsHtml(item.sources)+supplements.map(entry=>graetStatisticsHtml(entry)).join('');
     const total=historyTotalsText(item.sources);
     const groups=historyTotalsGroups(item.sources);
+    const overlappingTournament=item.sources.some(source=>(source.statistics?.entries||[source.statistics]).some(stat=>stat&&historyTournamentTotalRank(source,stat)))&&item.sources.some(source=>historyCompetitionKey(source.league)==='TV-pucken'&&(source.statistics?.entries||[source.statistics]).some(stat=>stat&&!historyTournamentTotalRank(source,stat)));
     const competition=item.displayCompetition||[...new Set([...groups.map(group=>group.family),...supplements.map(entry=>entry.league)])].join(' / ')||leagues.join(' · ')||'Klubbregistrering';
     return '<details class="player-card-game player-history-collapse"><summary title="Totalt i inläst underlag. Öppna för seriedelar och källor."><strong>'+esc(item.season)+' · '+esc(item.club)+'</strong><span class="history-summary-league">'+esc(competition)+'</span><span class="history-summary-stats">'+(historySummaryHtml(item.sources)+supplements.map(graetSummaryHtml).join('')||(statistics?'Visa statistik':''))+'</span><b class="history-summary-arrow" aria-hidden="true">▾</b></summary><div class="player-history-body">'+(total?'<small>Totalt i inläst underlag · olika ligor och åldersklasser hålls isär.</small>':'')+
-      statistics+(sources.size?'<details class="player-history-sources"><summary>Visa källor · '+sources.size+'</summary><div>'+Array.from(sources.entries()).map(([url,source],index)=>'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Källa '+(index+1)+(new URL(url).hostname==='historical.stats.swehockey.se'?' · Swehockeys statistikarkiv':url.includes('/Teams/Info/PlayersByTeam/')?' · Säsongsstatistik':url.includes('/Game/Reports/OfficialLineup/')?' · Officiell laguppställning':new URL(url).hostname==='stats.swehockey.se'?' · Truppregistrering':' · Officiellt klubbregister')+(source.league?' · '+esc(source.league):'')+'</a>').join('')+'</div></details>':'')+'</div></details>';
+      (overlappingTournament?'<p>Sammanfattningen visar turneringstotalen. Grupp- och slutspelsraderna är underlag och läggs inte till en gång till.</p>':'')+statistics+(sources.size?'<details class="player-history-sources"><summary>Visa källor · '+sources.size+'</summary><div>'+Array.from(sources.entries()).map(([url,source],index)=>'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Källa '+(index+1)+(new URL(url).hostname==='historical.stats.swehockey.se'?' · Swehockeys statistikarkiv':url.includes('/Teams/Info/PlayersByTeam/')?' · Säsongsstatistik':url.includes('/Game/Reports/OfficialLineup/')?' · Officiell laguppställning':new URL(url).hostname==='stats.swehockey.se'?' · Truppregistrering':' · Officiellt klubbregister')+(source.league?' · '+esc(source.league):'')+'</a>').join('')+'</div></details>':'')+'</div></details>';
   }
   async function bindPlayerHistory(row){
     const request=++playerHistoryRequest,ownerId=state.authUser?.id,container=playerCardDialog.querySelector('#playerHistory');

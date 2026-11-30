@@ -12,6 +12,28 @@ test('goalie history uses goalie columns rather than scoring totals',()=>{const 
 test('dual-role source renders separate skater and goalie tables',()=>{const html=ctx.rosterHistoryRowHtml({season:'2022/23',club:'Club',sources:[{league:'J20',statistics:{kind:'dual',entries:[{kind:'skater',games:17,goals:2,phase:'regular'},{kind:'goalie',games:0,save_percentage:null,phase:'regular'}]}}]});assert.match(html,/<th[^>]*>Poäng/);assert.match(html,/Räddn.%/);assert.match(html,/<td>17<\/td>/);assert.match(html,/<td>0<\/td>/);});
 
 function historySource(id,league,phase,games,goals,assists){return {source_url:'https://stats.swehockey.se/Teams/Info/PlayersByTeam/'+id,league,statistics:{kind:'skater',phase,games,goals,assists,points:goals+assists}};}
+test('TV-pucken tournament aggregate replaces overlapping group summary without losing sources',()=>{
+  const sources=[historySource(12336,'TV-pucken POJKAR','regular',5,0,1),historySource(12340,'Grupp D POJKAR, TV-pucken POJKAR','regular',5,0,1)];
+  assert.equal(ctx.historyTotalsText(sources),'5 M · 0 mål · 1 assist · 1 P');
+  assert.equal(ctx.historyTotalsGroups(sources).length,1);
+  const html=ctx.rosterHistoryRowHtml({season:'2021/22',club:'Västmanland',sources});
+  assert.match(html,/history-summary-league">TV-pucken<\/span>/);
+  assert.equal((html.match(/class="history-summary-group"/g)||[]).length,1);
+  assert.match(html,/PlayersByTeam\/12336/);assert.match(html,/PlayersByTeam\/12340/);
+  assert.match(html,/TV-pucken POJKAR · Turnering totalt/);
+});
+test('TV-pucken distinct stages are added only when no tournament aggregate is available',()=>{
+  const stages=[historySource(1,'Grupp A, TV-pucken POJKAR','regular',3,1,2),historySource(2,'Slutspel, TV-pucken POJKAR','playoffs',2,1,1)];
+  assert.equal(ctx.historyTotalsText(stages),'5 M · 2 mål · 3 assist · 5 P');
+  const total=historySource(3,'TV-pucken','tournament_total',5,2,3);
+  assert.equal(ctx.historyTotalsText([...stages,total]),'5 M · 2 mål · 3 assist · 5 P');
+});
+test('Hockeytvåan stages use a single short competition name',()=>{
+  const sources=[historySource(1,'HockeyTvåan B','regular',10,1,2),historySource(2,'HockeyTvåan · Play Off till HockeyEttan','playoffs',2,0,1)];
+  assert.equal(ctx.historyTotalsGroups(sources).length,1);
+  assert.equal(ctx.historyTotalsGroups(sources)[0].family,'Hockeytvåan');
+  assert.equal(ctx.historyTotalsText(sources),'12 M · 1 mål · 3 assist · 4 P');
+});
 test('Hudik summary adds distinct season stages to 28 games and 38 points',()=>{const sources=[historySource(18270,'Hockeyettan Norra','regular',15,8,15),historySource(19817,'Hockeyettan Slutspel Norra','playoffs',9,2,9),historySource(19819,'Hockeyettan Slutspel Finalen','playoffs',4,3,1)];assert.equal(ctx.historyTotalsText(sources),'28 M · 13 mål · 25 assist · 38 P');const html=ctx.rosterHistoryRowHtml({season:'2025/26',club:'Hudiksvalls HC',sources});assert.match(html,/<details class="player-card-game player-history-collapse"><summary/);assert.doesNotMatch(html,/<details[^>]* open/);});
 test('summary keeps SHL and U20 separate and ignores repeated provenance',()=>{const a=historySource(1,'SHL','regular',1,0,0),b=historySource(2,'J20 Nationell','regular',25,11,20);assert.equal(ctx.historyTotalsText([a,b,a]),'SHL: 1 M · 0 mål · 0 assist · 0 P · U20: 25 M · 11 mål · 20 assist · 31 P');});
 test('ambiguous repeated competition names suppress totals',()=>{assert.equal(ctx.historyTotalsText([historySource(1,'SHL','regular',10,1,2),historySource(2,'SHL','regular',10,1,2)]),'Visa statistik');});
