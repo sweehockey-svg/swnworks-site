@@ -41,3 +41,17 @@ test('identical season duplicates use verified roster identity and jersey withou
   assert.equal(c.uniqueSeasonStatRows([row,duplicate],[...roster,{...roster[0],player_id:'other'}]).length,2);
   assert.equal(row.player_id,null);
 });
+
+test('inactive same-competition roster identities are retained for season deduplication',()=>{
+  const start=source.indexOf('    const rosterResult = await client.from("team_rosters")');
+  const end=source.indexOf('    if (recentGameIds.length)',start);
+  const loader=source.slice(start,end);
+  assert.match(loader,/source_name,is_active/);
+  assert.doesNotMatch(loader,/\.eq\("is_active", true\)/);
+  assert.match(loader,/rosterRows=identityRosterRows.filter\(row=>row.is_active===true\)/);
+  assert.match(loader,/uniqueSeasonStatRows\(optionalData\(seasonPlayerResult,"Spelarstatistik",\[\]\),identityRosterRows\)/);
+  const rows=[{team_id:'old',source_name:'Yucel, Johannes**',player_id:null,jersey_number:15,points:3},{team_id:'old',source_name:'Yucel, Johannes',player_id:null,jersey_number:99,points:3}];
+  const roster=[{team_id:'old',source_name:'Yucel, Johannes',player_id:'id',jersey_number:99,is_active:false},{team_id:'new',source_name:'Yucel, Johannes',player_id:'id',jersey_number:15,is_active:true}];
+  const result=context().uniqueSeasonStatRows(rows,roster);
+  assert.equal(result.length,1);assert.equal(result[0].jersey_number,99);
+});

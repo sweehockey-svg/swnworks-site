@@ -5070,12 +5070,12 @@
     }
 
     const rosterResult = await client.from("team_rosters")
-      .select("team_id,player_id,jersey_number,position,source_name")
+      .select("team_id,player_id,jersey_number,position,source_name,is_active")
       .eq("competition_id", competition.id)
       .in("team_id", [state.focusTeam.id, state.opponent.id])
-      .eq("is_active", true)
       .order("jersey_number", { ascending: true });
-    const rosterRows=optionalData(rosterResult,"Trupper",[]);
+    const identityRosterRows=optionalData(rosterResult,"Trupper",[]);
+    const rosterRows=identityRosterRows.filter(row=>row.is_active===true);
 
     const playerIds = [...new Set(rosterRows.map((row) => row.player_id).filter(Boolean))];
     let playerMap = new Map();
@@ -5143,8 +5143,8 @@
         .in("game_id", statGameIds)
         .in("team_id", focusTeamIds)
     ]);
-    state.seasonPlayerStats = uniqueSeasonStatRows(optionalData(seasonPlayerResult,"Spelarstatistik",[]),state.searchRoster||[]);
-    state.seasonGoalieStats = uniqueSeasonStatRows(optionalData(seasonGoalieResult,"Målvaktsstatistik",[]),state.searchRoster||[]);
+    state.seasonPlayerStats = uniqueSeasonStatRows(optionalData(seasonPlayerResult,"Spelarstatistik",[]),identityRosterRows);
+    state.seasonGoalieStats = uniqueSeasonStatRows(optionalData(seasonGoalieResult,"Målvaktsstatistik",[]),identityRosterRows);
     state.seasonSpecialTeams = optionalData(specialSeasonResult,"Special teams",[]);
     state.teamGameStats = optionalData(teamGameStatsResult,"Matchstatistik",[]);
 
