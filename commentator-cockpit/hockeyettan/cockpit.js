@@ -5077,7 +5077,7 @@
     const identityRosterRows=optionalData(rosterResult,"Trupper",[]);
     const rosterRows=identityRosterRows.filter(row=>row.is_active===true);
 
-    const playerIds = [...new Set(rosterRows.map((row) => row.player_id).filter(Boolean))];
+    const playerIds = [...new Set(identityRosterRows.map((row) => row.player_id).filter(Boolean))];
     let playerMap = new Map();
     if (playerIds.length) {
       const { data: players, error: playerError } = await client.from("players")

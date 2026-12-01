@@ -47,6 +47,7 @@ test('inactive same-competition roster identities are retained for season dedupl
   const end=source.indexOf('    if (recentGameIds.length)',start);
   const loader=source.slice(start,end);
   assert.match(loader,/source_name,is_active/);
+  assert.match(loader,/const playerIds = \[\.\.\.new Set\(identityRosterRows\.map/);
   assert.doesNotMatch(loader,/\.eq\("is_active", true\)/);
   assert.match(loader,/rosterRows=identityRosterRows.filter\(row=>row.is_active===true\)/);
   assert.match(loader,/uniqueSeasonStatRows\(optionalData\(seasonPlayerResult,"Spelarstatistik",\[\]\),identityRosterRows\)/);
