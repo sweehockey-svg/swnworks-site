@@ -3338,6 +3338,26 @@
     return humanSourceName(cleanLineupSourceName(value)).replace(/\s+/g, " ").trim().toLocaleLowerCase("sv-SE");
   }
 
+  function uniqueSeasonStatRows(rows,roster) {
+    const seen=new Set();
+    return rows.map(row=>{
+      const candidates=roster.filter(item=>item.team_id===row.team_id&&sourceNameKey(item.source_name)===sourceNameKey(row.source_name));
+      const ids=[...new Set(candidates.map(item=>item.player_id).filter(Boolean))];
+      if(ids.length!==1||(row.player_id&&row.player_id!==ids[0]))return row;
+      const matches=candidates.filter(item=>item.player_id===ids[0]);
+      const numbers=[...new Set(matches.map(item=>item.jersey_number).filter(number=>number!=null))];
+      return {...row,player_id:ids[0],source_name:matches[0].source_name,jersey_number:numbers.length===1?numbers[0]:row.jersey_number};
+    }).filter(row=>{
+      // Only collapse identical statistics with an established registry identity.
+      // Different totals remain separate rather than guessing or adding them.
+      if(!row.player_id)return true;
+      const stats=Object.keys(row).filter(key=>!['source_name','jersey_number','player_id','team_id'].includes(key)).sort().map(key=>[key,row[key]]);
+      const key=JSON.stringify([row.team_id,row.player_id,stats]);
+      if(seen.has(key))return false;
+      seen.add(key);return true;
+    });
+  }
+
   function recentGameIdsForTeam(teamId) {
     return (teamId === state.focusTeam?.id ? state.focusForm : state.opponentForm)
       .map((game) => game.id);
@@ -5123,8 +5143,8 @@
         .in("game_id", statGameIds)
         .in("team_id", focusTeamIds)
     ]);
-    state.seasonPlayerStats = optionalData(seasonPlayerResult,"Spelarstatistik",[]);
-    state.seasonGoalieStats = optionalData(seasonGoalieResult,"Målvaktsstatistik",[]);
+    state.seasonPlayerStats = uniqueSeasonStatRows(optionalData(seasonPlayerResult,"Spelarstatistik",[]),state.searchRoster||[]);
+    state.seasonGoalieStats = uniqueSeasonStatRows(optionalData(seasonGoalieResult,"Målvaktsstatistik",[]),state.searchRoster||[]);
     state.seasonSpecialTeams = optionalData(specialSeasonResult,"Special teams",[]);
     state.teamGameStats = optionalData(teamGameStatsResult,"Matchstatistik",[]);
 

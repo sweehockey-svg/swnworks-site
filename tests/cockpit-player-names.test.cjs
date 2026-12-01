@@ -2,7 +2,7 @@ const fs=require('node:fs'),vm=require('node:vm'),test=require('node:test'),asse
 const source=fs.readFileSync('commentator-cockpit/hockeyettan/cockpit.js','utf8');
 function context(){
   const ctx={};vm.createContext(ctx);
-  for(const name of ['humanSourceName','cleanLineupSourceName','sourceNameKey']){
+  for(const name of ['humanSourceName','cleanLineupSourceName','sourceNameKey','uniqueSeasonStatRows']){
     const start=source.indexOf('  function '+name+'('),end=source.indexOf('\n  }',start)+4;
     vm.runInContext(source.slice(start,end),ctx);
   }
@@ -27,4 +27,17 @@ test('player card roster lookup resolves footnoted names and rejects ambiguous i
     await handler({target:{closest:()=>({dataset:{playerCard:JSON.stringify({team_id:'team',source_name:'Yucel, Johannes**'})}})}});
     assert.equal(opened.player_id,ambiguous?undefined:'verified-id');
   }
+});
+
+test('identical season duplicates use verified roster identity and jersey without adding totals',()=>{
+  const c=context(),roster=[{team_id:'a',player_id:'id',source_name:'Yucel, Johannes',jersey_number:99}];
+  const row={team_id:'a',player_id:null,source_name:'Yucel, Johannes**',jersey_number:15,games_played:3,goals:1,assists:2,points:3};
+  const duplicate={...row,source_name:'Yucel, Johannes',jersey_number:99};
+  const result=c.uniqueSeasonStatRows([row,duplicate],roster);
+  assert.equal(result.length,1);assert.equal(result[0].jersey_number,99);assert.equal(result[0].player_id,'id');assert.equal(result[0].points,3);
+  assert.equal(c.uniqueSeasonStatRows([row,{...duplicate,points:4}],roster).length,2);
+  assert.equal(c.uniqueSeasonStatRows([row,{...duplicate,team_id:'b'}],roster).length,2);
+  assert.equal(c.uniqueSeasonStatRows([row,duplicate],[]).length,2);
+  assert.equal(c.uniqueSeasonStatRows([row,duplicate],[...roster,{...roster[0],player_id:'other'}]).length,2);
+  assert.equal(row.player_id,null);
 });
