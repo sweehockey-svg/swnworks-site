@@ -3010,7 +3010,7 @@
   }
 
   function humanSourceName(sourceName) {
-    const value = String(sourceName || "");
+    const value = String(sourceName || "").replace(/\*+/g, "");
     const comma = value.indexOf(",");
     if (comma < 0) return value;
     return value.slice(comma + 1).trim() + " " + value.slice(0, comma).trim();
@@ -3335,7 +3335,7 @@
   }
 
   function sourceNameKey(value) {
-    return String(value || "").trim().toLocaleLowerCase("sv-SE");
+    return humanSourceName(cleanLineupSourceName(value)).replace(/\s+/g, " ").trim().toLocaleLowerCase("sv-SE");
   }
 
   function recentGameIdsForTeam(teamId) {
