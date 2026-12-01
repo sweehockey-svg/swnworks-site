@@ -46,6 +46,8 @@ def run():
     p.add_argument('--cache', required=True)
     p.add_argument('--emit', action='store_true')
     p.add_argument('--preview', action='store_true')
+    p.add_argument('--rosters', action='store_true', help='Emit verified same-club roster proofs before statistics')
+    p.add_argument('--missing-only', action='store_true', help='Only insert missing or quarantined statistics')
     p.add_argument('--eligible', help='File of matched public name/DOB pair positions, never registry fields')
     p.add_argument('--offset', type=int, default=0)
     p.add_argument('--size', type=int, default=100)
@@ -63,7 +65,13 @@ def run():
             matched={identities[i] for i in positions}
             rows=[r for r in rows if (r[0],r[1]) in matched]
         selected = rows[a.offset:a.offset+a.size]
-        print(json.dumps({'total': len(rows), 'sql': database_batch(selected, True) if selected else None})); return
+        if a.rosters:
+            selected=[r[:5]+[r[7]] for r in selected]
+        sql=database_batch(selected,not a.rosters) if selected else None
+        if sql and a.missing_only and not a.rosters:
+            guard=" and not exists(select 1 from public.swehockey_player_history prior where prior.player_id=p.id and prior.source_url=i.source_url and prior.club=i.club and prior.statistics is not null and coalesce(prior.statistics->>'identity_review_required','false')<>'true')"
+            sql=sql.replace('p.same_identity=1 and p.same_name=1','p.same_identity=1 and p.same_name=1'+guard,1)
+        print(json.dumps({'total': len(rows), 'sql': sql})); return
     ids = json.loads(Path(a.sources).read_text(encoding='utf-8-sig'))
     reports, rows = [], []
     def inspect(cid):

@@ -3769,7 +3769,7 @@
     // The bare competition heading is Swehockey's tournament aggregate.
     // Group/playoff headings are retained as provenance, not added to it.
     const title=String(source.league||'').trim();
-    return (competition==='TV-pucken'?/^TV[\s-]*pucken(?:\s+(?:pojkar|boys))?$/i.test(title):/^U16\s+SM(?:-slutspel)?$/i.test(title))?1:0;
+    return (competition==='TV-pucken'?title.split(/\s*·\s*/).every(part=>/^TV[\s-]*pucken(?:\s+(?:pojkar|boys))?$/i.test(part)):/^U16\s+SM(?:-slutspel)?$/i.test(title))?1:0;
   }
   function historyTotalsGroups(sources){
     const groups=new Map(),seen=new Set();

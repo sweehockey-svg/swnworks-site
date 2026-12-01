@@ -85,3 +85,8 @@ test('season goalie statistics retain role and never become skater totals',()=>{
   assert.equal(result[1].statistics.kind,'goalie');assert.equal(result[1].statistics.saves,56);
   assert.equal(result[1].statistics.goals,undefined);
 });
+
+test('TV-pucken parent and repeated bare title still identify the tournament aggregate',()=>{
+  const sources=[historySource(10381,'TV-pucken Pojkar · TV-pucken','regular',5,0,2),historySource(10386,'Grupp C, TV-pucken POJKAR','regular',5,0,2)];
+  assert.equal(ctx.historyTotalsText(sources),'5 M · 0 mål · 2 assist · 2 P');
+});

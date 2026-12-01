@@ -19,10 +19,20 @@ still need independent club-specific identity evidence before reinstatement.
 --cache CACHE` downloads each explicit competition's roster and statistics and
 prepares all players with exact same-club full-DOB evidence. `--preview` returns
 SQL selecting public input pair positions only. `--emit --eligible POSITIONS_JSON`
-creates bounded, guarded SQL batches for matching registry players; it never
+creates bounded, guarded SQL batches for matching registry players. Emit and apply
+`--rosters` first to establish missing same-club source witnesses; follow with
+statistics (`--missing-only` can avoid refreshing already imported sources). It never
 connects to or modifies the database. Reports, source caches, prepared public
 input and generated SQL stay outside committed source files. A checked-source run
 does not establish complete career coverage or treat missing data as zero.
+
+Production readback: 349 competitions checked, no fetch failures or remaining queue.
+21,281 initial statistic upserts plus 786 missing/reviewed upserts produced 2,367
+net new statistic rows. Four of 1,653 quarantined rows were independently repaired;
+1,649 remain excluded. Another 345 identity citations were linked to already
+verified same-club witnesses, retaining their previous witness URLs. Thirty
+public candidates still failed database provenance guards. No rows were deleted.
+Aggregate details: `history-club-proof-20261201-summary.json`.
 
 On opening history, linked skater/goalie season-table records are also read from
 the existing database and overlaid using exact player ID, Swehockey competition

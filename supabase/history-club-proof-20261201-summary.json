@@ -1,0 +1,30 @@
+{
+  "run_date": "2026-12-01",
+  "scope": "349 existing roster competitions with missing statistics in 2023/24–2026/27; same-club identity guard and season-table history bridge",
+  "checked_competitions": 349,
+  "fetch_failures": 0,
+  "remaining_queue": 0,
+  "verified_public_statistic_rows": 73246,
+  "matched_registry_identity_pairs": 3391,
+  "candidate_statistic_rows": 22097,
+  "initial_upserts": 21281,
+  "additional_missing_or_reviewed_upserts": 786,
+  "unmatched_source_rows_after_guards": 30,
+  "statistics_before": 50354,
+  "statistics_after": 52721,
+  "net_new_statistic_rows": 2367,
+  "initially_quarantined_source_rows": 1653,
+  "remaining_quarantined_source_rows": 1649,
+  "repaired_identity_citations": 345,
+  "python_tests": 63,
+  "javascript_tests": 65,
+  "registry_export_created": false,
+  "rows_deleted": 0,
+  "permissions_changed": false,
+  "limitations": [
+    "Not complete career coverage. Earlier roster-only rows and unmatched source identities remain explicit.",
+    "Quarantined sources are unverified, not all proven false; original data retained.",
+    "No GRAET bulk import.",
+    "Distinct competitions, phases and roles retained; overlapping TV-pucken tournament/group totals counted once."
+  ]
+}
