@@ -1,3 +1,42 @@
+### Verified transfers after the club-proof review (2026-12-01)
+
+The strict club-proof review can hide legitimate loans/transfers when Swehockey's
+current competition roster retains only the player's last club. Do not remove
+all review flags, or use a same-name/DOB record at an unrelated club as a fix.
+
+`verify_swehockey_transfers.py --sources PUBLIC_COMPETITION_IDS_JSON --cache CACHE`
+checks the official report's `Player also represented` annotations. A target
+club's statistical row must explicitly name the roster-witness club, and that
+club's same-name/same-role statistical row must explicitly name the target club.
+Both reports must belong to the same season; the official competition roster
+must supply one unambiguous full DOB for that name. Club labels are matched as
+whole NBSP-separated names, never substrings. Conflicting annotations, different
+roles, unannotated names, DOB collisions and cross-season sources fail closed.
+
+The optional `--roster-cache`, `--statistics-cache`, and `--paired-cache` reuse
+saved official reports. Coverage records failed/remaining sources explicitly.
+`--emit --offset N --size N` emits bounded SQL that rechecks exact normalized
+registry name and full DOB, unique registry name, same-season witness club and
+source URL inside the database. It restores only previously quarantined rows
+matching the target club, exact statistic report URL and player role. Nothing
+is bulk-restored merely because the source has a similar name. The original
+report URL is retained; the transfer-report URL and anchor-club proof are recorded
+with `official_reciprocal_transfer_same_season_birth_date` provenance. The source
+values remain official Swehockey statistics, so they replace GRAET in the view.
+
+Production readback: 519 competition reports checked, no remaining queue or
+unread reports after retry. Thirty malformed statistic rows in two reports were
+excluded individually. Of 1,253 public transfer candidates, 183 previously
+quarantined rows for 166 registry players were restored; 1,466 remain unverified.
+There are zero restored rows missing their stored anchor-club/season witness.
+Romans Falu IF and Norrtälje 2025/26 and Tingsryd 2021/22 rows are again primary
+Swehockey statistics, verified in the live cockpit after GRAET completed loading.
+Readback: `history-transfer-proof-20261201-summary.json`. All 70 Python tests pass.
+
+The unannotated Guldsmedshytte goalie example remains quarantined. Old Arboga
+junior gaps are not resolved by modern transfer annotations. This is a source
+verification workflow, not a complete career-history guarantee or GRAET crawl.
+
 ### Same-club identity repair and season-table bridge (2026-12-01)
 
 Modern statistics require a full-name/full-DOB roster witness for the same club

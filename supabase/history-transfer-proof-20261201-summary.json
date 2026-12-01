@@ -1,0 +1,29 @@
+{
+  "run_date": "2026-12-01",
+  "scope": "Official reciprocal transfer verification for the 519 modern competitions with quarantined history sources",
+  "checked_competitions": 519,
+  "remaining_queue": 0,
+  "unread_reports_after_retry": 0,
+  "malformed_statistic_rows_excluded": 30,
+  "public_transfer_candidates": 1253,
+  "restored_source_rows": 183,
+  "restored_players": 166,
+  "remaining_quarantined_source_rows": 1466,
+  "missing_anchor_proof_after": 0,
+  "python_tests": 70,
+  "registry_export_created": false,
+  "rows_deleted": 0,
+  "permissions_changed": false,
+  "roman_control_cases_restored": [
+    "Falu IF 2025/26",
+    "Norrtälje IK 2025/26",
+    "Tingsryds AIF 2021/22"
+  ],
+  "unrelated_goalie_control_case_still_quarantined": true,
+  "limitations": [
+    "Unverified sources are not automatically treated as false or restored by name alone.",
+    "Old Arboga junior gaps remain GRAET fallbacks.",
+    "This is not complete career coverage.",
+    "No GRAET bulk import."
+  ]
+}
