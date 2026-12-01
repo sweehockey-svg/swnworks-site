@@ -90,3 +90,25 @@ test('TV-pucken parent and repeated bare title still identify the tournament agg
   const sources=[historySource(10381,'TV-pucken Pojkar · TV-pucken','regular',5,0,2),historySource(10386,'Grupp C, TV-pucken POJKAR','regular',5,0,2)];
   assert.equal(ctx.historyTotalsText(sources),'5 M · 0 mål · 2 assist · 2 P');
 });
+
+test('history filters combine club and division and keep only matching source statistics',()=>{
+  const items=[{season:'2025/26',club:'Club A',sources:[historySource(1,'Hockeyettan Norra','regular',5,1,1),historySource(2,'J20 Regional Öst','regular',20,10,5)]},{season:'2024/25',club:'Club B',sources:[historySource(3,'Hockeyettan Södra','regular',8,2,2)]}];
+  const filtered=ctx.historyFilterModel(items,null,{club:ctx.historyClubKey('Club A'),competition:'Hockeyettan'});
+  assert.equal(filtered.rows.length,1);assert.equal(filtered.rows[0].club,'Club A');
+  assert.equal(filtered.rows[0].sources.length,1);assert.equal(filtered.rows[0].sources[0].statistics.games,5);
+  assert.equal(ctx.historyFilterModel(items,null,{club:ctx.historyClubKey('Club B'),competition:'U20 Regional'}).rows.length,0);
+  assert.equal(ctx.historyFilterModel(items,null).rows.length,3);
+  assert.equal(items[0].sources.length,2);
+});
+test('GRAET-only clubs enter filter options without dropping the selected division',()=>{
+  const items=[{season:'2025/26',club:'Club A',sources:[historySource(1,'Hockeyettan','regular',5,1,1)]}];
+  const filters={club:ctx.historyClubKey('Club A'),competition:'Hockeyettan'};
+  const graet={profileUrl:'https://www.graet.com/example',rows:[{season:'2024/25',team:'Club B',league:'U20 Regional',gamesPlayed:12,goals:2,assists:3,points:5}]};
+  const model=ctx.historyFilterModel(items,graet,filters);
+  assert.equal(model.club,filters.club);assert.equal(model.competition,filters.competition);assert.equal(model.rows.length,1);
+  assert.equal(model.clubs.length,2);
+  const supplement=ctx.historyFilterModel(items,graet,{competition:'U20 Regional'});
+  assert.equal(supplement.rows.length,1);assert.equal(supplement.rows[0].graetSupplements[0].points,5);
+  assert.equal(ctx.historyFilterCompetition('J20 Nationell'),'U20 Nationell');
+  assert.equal(ctx.historyFilterCompetition('J20 Division 1 Östra'),'U20 Div. 1');
+});

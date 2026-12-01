@@ -3734,6 +3734,48 @@
   function mergedPlayerHistoryHtml(items,graet){
     return mergePlayerHistory(items,graet).flatMap(splitHistoryCompetitions).map(rosterHistoryRowHtml).join('');
   }
+  function historyFilterCompetition(league){
+    const text=String(league||'');
+    if(/U20|J20|SuperElit/i.test(text)){
+      const division=text.match(/\bDiv(?:ision)?[.\s]*([1-9])\b/i);
+      if(division)return 'U20 Div. '+division[1];
+      if(/Nationell|SuperElit/i.test(text))return 'U20 Nationell';
+      if(/Region|Elit/i.test(text))return 'U20 Regional';
+      if(/Allsvenskan/i.test(text))return 'U20 Allsvenskan';
+      return 'U20 (ospecificerad serie)';
+    }
+    const key=historyCompetitionKey(text);
+    return /^(?:U(?:16|18)|Hockey|SHL|CHL|TV-pucken)/.test(key)?key:(text||'Ospecificerad serie');
+  }
+  function historyFilterModel(items,graet,filters={}){
+    const merged=mergePlayerHistory(items,graet),clubs=new Map(),competitions=new Set();
+    for(const item of merged){
+      const key=historyClubKey(item.club);
+      if(!clubs.has(key))clubs.set(key,item.club);
+      for(const source of item.sources)competitions.add(historyFilterCompetition(source.league));
+      for(const source of item.graetSupplements)competitions.add(historyFilterCompetition(source.league));
+    }
+    const club=clubs.has(filters.club)?filters.club:'',competition=competitions.has(filters.competition)?filters.competition:'';
+    const rows=merged.filter(item=>!club||historyClubKey(item.club)===club).map(item=>({...item,
+      sources:item.sources.filter(source=>!competition||historyFilterCompetition(source.league)===competition),
+      graetSupplements:item.graetSupplements.filter(source=>!competition||historyFilterCompetition(source.league)===competition)
+    })).filter(item=>item.sources.length||item.graetSupplements.length).flatMap(splitHistoryCompetitions);
+    return {club,competition,clubs:[...clubs].sort((a,b)=>a[1].localeCompare(b[1],'sv')),competitions:[...competitions].sort((a,b)=>a.localeCompare(b,'sv')),rows};
+  }
+  function renderFilteredPlayerHistory(list,items,graet){
+    const filters={club:list.querySelector('[data-history-filter="club"]')?.value||'',competition:list.querySelector('[data-history-filter="competition"]')?.value||''};
+    const model=historyFilterModel(items,graet,filters);
+    const options=(values,selected)=>values.map(([value,label])=>'<option value="'+esc(value)+'"'+(value===selected?' selected':'')+'>'+esc(label)+'</option>').join('');
+    list.innerHTML='<div class="player-history-filters"><label>Serie / division<select data-history-filter="competition"><option value="">Alla serier</option>'+options(model.competitions.map(value=>[value,value]),model.competition)+'</select></label><label>Klubb<select data-history-filter="club"><option value="">Alla klubbar</option>'+options(model.clubs,model.club)+'</select></label><button type="button" data-history-reset>Visa allt</button></div><p class="history-filter-count" role="status"></p><div class="history-filter-results"></div>';
+    const update=()=>{
+      const current=historyFilterModel(items,graet,{club:list.querySelector('[data-history-filter="club"]').value,competition:list.querySelector('[data-history-filter="competition"]').value});
+      list.querySelector('.history-filter-count').textContent=current.rows.length+' historikrader';
+      list.querySelector('.history-filter-results').innerHTML=current.rows.length?current.rows.map(rosterHistoryRowHtml).join(''):'<p>Ingen historik matchar valda filter.</p>';
+    };
+    list.onchange=event=>{if(event.target.matches('[data-history-filter]'))update();};
+    list.querySelector('[data-history-reset]').onclick=()=>{list.querySelectorAll('[data-history-filter]').forEach(select=>select.value='');update();};
+    update();
+  }
   async function bindGraetPlayerHistory(row,section,current,items=[],list=null){
     try{
       const matched=await resolveGraetProfile(row);
@@ -3741,7 +3783,7 @@
       if(!matched){section.textContent='Ingen entydig GRAET-profil kunde matchas på namn, födelseår och klubb. Swehockey-historiken visas.';return;}
       const result=await loadGraetHistory(row.player_id);
       if(!current()||!section.isConnected||!result)return;
-      if(list?.isConnected)list.innerHTML=mergedPlayerHistoryHtml(items,result);
+      if(list?.isConnected)renderFilteredPlayerHistory(list,items,result);
       section.innerHTML='<a href="'+esc(result.profileUrl)+'" target="_blank" rel="noopener noreferrer">Data: GRAET</a> · '+esc(result.name)+' · Kompletterar luckor. Uppdaterad '+esc(new Date(result.fetchedAt).toLocaleString('sv-SE'));
     }catch{
       if(current()&&section.isConnected)section.innerHTML='GRAET kunde inte hämtas. Öppna historiken igen för att försöka på nytt. Swehockey-historiken visas fortfarande.';
@@ -3917,6 +3959,8 @@
     automaticSection.innerHTML='<h3>Klubbhistorik · verifierade källor</h3><p>Klubbhistorik från verifierade källor. Öppna en rad för statistik per seriedel och källhänvisningar. Swehockey används i första hand; GRAET kompletterar luckor och märks på raden. Historiken kan vara ofullständig.</p>'+ (automatic.error?'<p role="status">Swehockey-historiken kunde inte hämtas. Öppna fliken igen för att försöka på nytt.</p>':seasons.size?'<div class="merged-player-history-list">'+mergedPlayerHistoryHtml(Array.from(seasons.values()),null)+'</div>':'<div class="merged-player-history-list"><p>Ingen äldre klubbregistrering hittades för spelaren i det importerade underlaget.</p></div>')+'<h3>Egna kompletteringar</h3>';
     if((automatic.data||[]).some(item=>item.statistics?.identity_review_required===true))automaticSection.insertAdjacentHTML('afterbegin','<p>Vissa källrader visas inte eftersom kopplingen till spelaren inte har kunnat verifieras.</p>');
     if(seasonSkaters.error||seasonGoalies.error)automaticSection.insertAdjacentHTML('afterbegin','<p role="status">Aktuell säsongsstatistik kunde inte hämtas. Historiken kan sakna siffror.</p>');
+    const historyList=automaticSection.querySelector('.merged-player-history-list');
+    if(historyList&&!automatic.error)renderFilteredPlayerHistory(historyList,Array.from(seasons.values()),null);
     container.prepend(automaticSection);
     if(background.error||(background.data||[]).length){
       const backgroundSection=document.createElement('section');
