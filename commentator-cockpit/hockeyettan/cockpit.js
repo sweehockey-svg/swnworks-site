@@ -4040,7 +4040,7 @@
               Number(row.faceoff_pct).toLocaleString("sv-SE", { maximumFractionDigits: 1 });
             const recentText = recent.games
               ? 'S5 ' + recent.games + ' GP · ' + recent.goals + '+' + recent.assists + ' · ' + recent.points + ' P'
-              : 'S5 · matchdata ej publicerad';
+              : 'Spelarstatistik saknas för lagets senaste 5 matcher';
             const liveRow=currentPlayerGameRow(row);
             return '<div class="player-stat-row' + (liveRow ? ' is-live' : '') + '">' +
               '<div class="player-stat-name"><b>' + esc(row.jersey_number ?? "–") + '</b><span>' +
