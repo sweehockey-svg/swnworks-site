@@ -14,7 +14,7 @@ class StatisticsTests(unittest.TestCase):
         with self.assertRaises(ValueError):merge_statistics(skater,dict(skater,games=99))
     def test_bulk_packer_keeps_identity_and_birthdate_guards(self):
         p={'id':'a','display_name':'Viggo Nordström','birth_date':'2003-09-11'}
-        evidence={'season':'2022/23','club':'Other club','birth_date':'2003-09-11','source_url':'https://stats.swehockey.se/Teams/Info/TeamRoster/13467'}
+        evidence={'season':'2022/23','club':'Luleå HF','birth_date':'2003-09-11','source_url':'https://stats.swehockey.se/Teams/Info/TeamRoster/13467'}
         sql=build_sql([p],fixture(),13469,'regular',{'viggo nordström':[evidence]})
         bulk=pack(sql.splitlines())
         self.assertIn('p.birth_date=i.birth_date::date',bulk)
@@ -30,6 +30,15 @@ class StatisticsTests(unittest.TestCase):
         self.assertIsNone(identity_witness(index,player,'Nordström, Viggo','2021/22'))
         index['viggo nordström'].append(dict(row,birth_date='1990-01-01'))
         self.assertIsNone(identity_witness(index,player,'Nordström, Viggo','2022/23'))
+    def test_other_club_same_name_and_dob_never_establishes_a_transfer(self):
+        p={'id':'a','display_name':'Viggo Nordström','birth_date':'2003-09-11'}
+        evidence={'season':'2022/23','club':'Other club','birth_date':'2003-09-11','source_url':'https://stats.swehockey.se/Teams/Info/TeamRoster/13467'}
+        self.assertEqual(build_sql([p],fixture(),13469,'regular',{'viggo nordström':[evidence]}).strip(),'')
+        evidence['club']='Luleå HF'
+        sql=build_sql([p],fixture(),13469,'regular',{'viggo nordström':[evidence]})
+        self.assertIn("and h.club='Luleå HF'",sql)
+        self.assertIn('and h.club=i.club',pack(sql.splitlines()))
+
     def test_phase_comes_from_competition_not_generic_league_label(self):
         page='<h1>Play Out SHL</h1>'+fixture()
         self.assertEqual(source_metadata(page),('2022/23','Play Out SHL','qualification'))

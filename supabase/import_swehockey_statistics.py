@@ -1,8 +1,8 @@
 """Import competition-wide skater statistics, preserving league and phase.
 
-Identity requires DOB-verified provenance in the same season. A reviewed roster
-index can establish identity across clubs when a historical roster dropped a loan.
-Unknown/ambiguous names and goalkeepers are skipped. Never sum competitions.
+Identity requires DOB-verified provenance in the same club and season.
+A name seen only at another club cannot establish a loan or a new identity.
+Unknown/ambiguous names are skipped. Never sum competitions.
 """
 import argparse, collections, json, re
 from pathlib import Path
@@ -47,12 +47,12 @@ def roster_identity_index(pages):
             index[key(name)].append({'season':season,'club':club,'birth_date':birth,'source_url':f'https://stats.swehockey.se/Teams/Info/TeamRoster/{cid}'})
     return index
 
-def identity_witness(index, player, name, season):
+def identity_witness(index, player, name, season, club=None):
     evidence = index.get(key(name),[])
     # Reject collisions even when only one of the people is in our registry.
     if {row['birth_date'] for row in evidence} != {player['birth_date']}:
         return None
-    return next((row for row in evidence if row['season']==season),None)
+    return next((row for row in evidence if row['season']==season and (club is None or row['club']==club)),None)
 
 def parse_statistics(page):
     club, headers = None, []
@@ -120,8 +120,8 @@ def build_sql(players, page, competition, phase, identity_index=None, historical
             continue
         player = matches[0]
         stats['phase'] = phase
-        condition = ' and h.club='+quote(club)+' and h.season='+quote(season)+" and h.statistics is null"
-        witness = identity_witness(identity_index,player,name,season) if identity_index is not None else None
+        condition = ' and h.club='+quote(club)+' and h.season='+quote(season)+' and h.club='+quote(club)+" and h.statistics is null"
+        witness = identity_witness(identity_index,player,name,season,club) if identity_index is not None else None
         collision = identity_index is not None and identity_index.get(key(name)) and {row['birth_date'] for row in identity_index[key(name)]}!={player['birth_date']}
         historical = profile_witness(historical_profiles,player,name,season,club) if not witness and not collision else None
         if historical:
@@ -133,8 +133,8 @@ def build_sql(players, page, competition, phase, identity_index=None, historical
             if not witness: continue
             stats['identity_source_url']=witness['source_url']
             stats['identity_method']='unique_historical_name_and_same_season_birth_date'
-            # Independent same-season identity evidence allows a missing loan club.
-            condition = ' and h.source_url='+quote(witness['source_url'])+' and h.season='+quote(season)
+            # The proof must name this exact club in the same season.
+            condition = ' and h.source_url='+quote(witness['source_url'])+' and h.season='+quote(season)+' and h.club='+quote(club)
         url = f'https://stats.swehockey.se/Teams/Info/PlayersByTeam/{competition}'
         # Club + season provenance is mandatory, including exact registry DOB.
         statements.append('insert into public.swehockey_player_history(player_id,season,club,league,source_url,statistics) select '+','.join(map(quote,[player['id'],season,club,league,url,json.dumps(stats)]))+'::jsonb where exists (select 1 from public.players p join public.swehockey_player_history h on h.player_id=p.id where p.id='+quote(player['id'])+' and p.birth_date='+quote(player['birth_date'])+'::date'+condition+") on conflict(player_id,source_url,club) do update set statistics=excluded.statistics,league=excluded.league,checked_at=now();")

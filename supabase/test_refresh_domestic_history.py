@@ -44,7 +44,7 @@ class DomesticHistoryTests(unittest.TestCase):
         stats=json.dumps({'games':5,'identity_source_url':proof,'identity_method':'unique_historical_name_and_same_season_birth_date'})
         sql=database_batch([['test person','2000-01-01','2021/22','Club','TV-pucken','https://stats.swehockey.se/Teams/Info/PlayersByTeam/12340',stats,proof]],True)
         self.assertIn('p.same_name=1',sql)
-        self.assertIn('h.source_url=i.identity_source and h.season=i.season',sql)
+        self.assertIn('h.source_url=i.identity_source and h.season=i.season and h.club=i.club',sql)
         self.assertIn('statistics=excluded.statistics',sql)
 
     def test_aggregate_navigation_is_followed_without_inventing_player_rows(self):

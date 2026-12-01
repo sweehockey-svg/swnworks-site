@@ -282,7 +282,11 @@ def prepare(root, identity_roots=(), identity_evidence=()):
             if (club,name) in conflicts or len({p[0] for p in proof}) != 1:
                 skipped.append({'competition':cid,'club':club,'name':name,'reason':'conflicting statistics or missing/ambiguous same-season full DOB'})
                 continue
-            proof=sorted(proof,key=lambda p:(p[1]!=club,p[2]))[0]
+            same_club=[p for p in proof if p[1]==club]
+            if not same_club:
+                skipped.append({'competition':cid,'club':club,'name':name,'reason':'missing same-club same-season full DOB evidence'})
+                continue
+            proof=sorted(same_club,key=lambda p:p[2])[0]
             rosters.append([name,proof[0],season,proof[1],proof[3],proof[2]])
             stats.update(identity_method='unique_historical_name_and_same_season_birth_date',identity_source_url=proof[2])
             statistics.append([name,proof[0],season,club,title,BASE+'Teams/Info/PlayersByTeam/'+str(cid),json.dumps(stats),proof[2]])
@@ -353,7 +357,7 @@ def database_batch(rows, statistics=False):
     columns='name,birth_date,season,club,league,source_url'+(',statistics,identity_source' if statistics else '')
     values=',\n'.join('('+','.join(map(quote,row))+')' for row in rows)
     registry=registry_match_sql()
-    guard=" and p.same_name=1 and exists(select 1 from public.swehockey_player_history h where h.player_id=p.id and h.source_url=i.identity_source and h.season=i.season)" if statistics else ''
+    guard=" and p.same_name=1 and exists(select 1 from public.swehockey_player_history h where h.player_id=p.id and h.source_url=i.identity_source and h.season=i.season and h.club=i.club)" if statistics else ''
     fields='player_id,season,club,league,source_url'+(',statistics' if statistics else '')
     selected='p.id,i.season,i.club,i.league,i.source_url'+(",i.statistics::jsonb || jsonb_build_object('identity_source_url',i.identity_source,'identity_method','unique_historical_name_and_same_season_birth_date')" if statistics else '')
     conflict='do update set statistics=excluded.statistics,league=excluded.league,checked_at=now()' if statistics else 'do nothing'

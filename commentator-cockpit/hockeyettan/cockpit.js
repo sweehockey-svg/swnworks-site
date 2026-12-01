@@ -3844,18 +3844,63 @@
     const groups=historyTotalsGroups(item.sources);
     const overlappingTournament=item.sources.some(source=>(source.statistics?.entries||[source.statistics]).some(stat=>stat&&historyTournamentTotalRank(source,stat)))&&item.sources.some(source=>historyCompetitionKey(source.league)==='TV-pucken'&&(source.statistics?.entries||[source.statistics]).some(stat=>stat&&!historyTournamentTotalRank(source,stat)));
     const competition=item.displayCompetition||[...new Set([...groups.map(group=>group.family),...supplements.map(entry=>entry.league)])].join(' / ')||leagues.join(' · ')||'Klubbregistrering';
-    return '<details class="player-card-game player-history-collapse"><summary title="Totalt i inläst underlag. Öppna för seriedelar och källor."><strong>'+esc(item.season)+' · '+esc(item.club)+'</strong><span class="history-summary-league">'+esc(competition)+'</span><span class="history-summary-stats">'+(historySummaryHtml(item.sources)+supplements.map(graetSummaryHtml).join('')||(statistics?'Visa statistik':''))+'</span><b class="history-summary-arrow" aria-hidden="true">▾</b></summary><div class="player-history-body">'+(total?'<small>Totalt i inläst underlag · olika ligor och åldersklasser hålls isär.</small>':'')+
+    return '<details class="player-card-game player-history-collapse"><summary title="Totalt i inläst underlag. Öppna för seriedelar och källor."><strong>'+esc(item.season)+' · '+esc(item.club)+'</strong><span class="history-summary-league">'+esc(competition)+'</span><span class="history-summary-stats">'+(historySummaryHtml(item.sources)+supplements.map(graetSummaryHtml).join('')||(statistics?'Visa statistik':'Statistik saknas i underlaget'))+'</span><b class="history-summary-arrow" aria-hidden="true">▾</b></summary><div class="player-history-body">'+(total?'<small>Totalt i inläst underlag · olika ligor och åldersklasser hålls isär.</small>':'')+
       (overlappingTournament?'<p>Sammanfattningen visar turneringstotalen. Grupp- och slutspelsraderna är underlag och läggs inte till en gång till.</p>':'')+statistics+(sources.size?'<details class="player-history-sources"><summary>Visa källor · '+sources.size+'</summary><div>'+Array.from(sources.entries()).map(([url,source],index)=>'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Källa '+(index+1)+(new URL(url).hostname==='historical.stats.swehockey.se'?' · Swehockeys statistikarkiv':url.includes('/Teams/Info/PlayersByTeam/')?' · Säsongsstatistik':url.includes('/Game/Reports/OfficialLineup/')?' · Officiell laguppställning':new URL(url).hostname==='stats.swehockey.se'?' · Truppregistrering':' · Officiellt klubbregister')+(source.league?' · '+esc(source.league):'')+'</a>').join('')+'</div></details>':'')+'</div></details>';
   }
+  function historySourcesWithSeasonStats(sources,skaters,goalies,playerId){
+    const verified=sources.filter(item=>item.statistics?.identity_review_required!==true);
+    const incoming=new Map(),conflicts=new Set();
+    for(const [kind,rows] of [['skater',skaters],['goalie',goalies]]){
+      for(const row of rows){
+        const c=row.competition,club=row.team?.canonical_name;
+        if(row.player_id!==playerId||c?.source!=='swehockey'||!/^\d+$/.test(c.source_competition_id||'')||!club)continue;
+        const rosterUrl='https://stats.swehockey.se/Teams/Info/TeamRoster/'+c.source_competition_id;
+        // A linked season-stat row alone does not establish a new club identity.
+        const proof=verified.find(item=>item.season===c.season_label&&item.club===club&&item.source_url===rosterUrl&&!item.statistics);
+        if(!proof)continue;
+        const phase=/slutspel|play.?off/i.test(c.name)?'playoffs':/play out|kval|qualification/i.test(c.name)?'qualification':'regular';
+        const stats={kind,games:row.games_played,phase,identity_source_url:rosterUrl,identity_method:'same_club_season_registry_link'};
+        if(!Number.isInteger(stats.games)||stats.games<0)continue;
+        if(kind==='skater'){
+          if(!['goals','assists','points','pim'].every(key=>Number.isInteger(row[key])&&row[key]>=0)||row.points!==row.goals+row.assists)continue;
+          Object.assign(stats,{goals:row.goals,assists:row.assists,points:row.points,penalty_minutes:row.pim,plus_minus:row.plus_minus});
+        }else{
+          Object.assign(stats,{saves:row.saves,shots_against:row.shots_against,goals_against:row.goals_against,save_percentage:row.save_pct,goals_against_average:row.gaa});
+        }
+        const source_url='https://stats.swehockey.se/Teams/Info/PlayersByTeam/'+c.source_competition_id;
+        const key=source_url+'|'+club,roleKey=key+'|'+kind;
+        if(conflicts.has(roleKey))continue;
+        if(!incoming.has(key))incoming.set(key,{season:c.season_label,club,league:c.name,source_url,roles:new Map()});
+        const item=incoming.get(key),old=item.roles.get(kind);
+        if(old&&JSON.stringify(old)!==JSON.stringify(stats)){item.roles.delete(kind);conflicts.add(roleKey);continue;}
+        item.roles.set(kind,stats);
+      }
+    }
+    const result=verified.slice();
+    for(const item of incoming.values()){
+      if(!item.roles.size)continue;
+      const entries=[...item.roles.values()];
+      const statistics=entries.length===1?entries[0]:{kind:'dual',entries};
+      const existing=result.findIndex(source=>source.source_url===item.source_url&&source.club===item.club&&source.season===item.season);
+      // Do not replace a dual-role report with an incomplete season-table role.
+      if(existing>=0&&result[existing].statistics?.kind==='dual'&&statistics.kind!=='dual')continue;
+      const next={season:item.season,club:item.club,league:item.league,source_url:item.source_url,statistics};
+      if(existing>=0)result[existing]=next;else result.push(next);
+    }
+    return result;
+  }
+
   async function bindPlayerHistory(row){
     const request=++playerHistoryRequest,ownerId=state.authUser?.id,container=playerCardDialog.querySelector('#playerHistory');
     if(!row.player_id){container.textContent='Spelaren saknar en säker koppling till spelarregistret. Historik kan inte sparas ännu.';return;}
     if(!ownerId){container.textContent='Logga in för att använda egen spelarhistorik.';return;}
     const current=()=>request===playerHistoryRequest&&container.isConnected&&state.authUser?.id===ownerId;
-    const [{data,error},automatic,background]=await Promise.all([
+    const [{data,error},automatic,background,seasonSkaters,seasonGoalies]=await Promise.all([
       client.from('commentator_player_history').select('id,season,club,league,details,source_url,checked_on,updated_at').eq('owner_id',ownerId).eq('player_id',row.player_id).order('season',{ascending:false}),
       client.from('swehockey_player_history').select('season,club,league,source_url,checked_at,statistics').eq('player_id',row.player_id).order('season',{ascending:false}),
-      client.from('player_background_sources').select('headline,details,source_label,source_url,published_on').eq('player_id',row.player_id).order('published_on',{ascending:false})
+      client.from('player_background_sources').select('headline,details,source_label,source_url,published_on').eq('player_id',row.player_id).order('published_on',{ascending:false}),
+      client.from('player_season_stats').select('player_id,games_played,goals,assists,points,pim,plus_minus,competition:competitions(source,source_competition_id,season_label,name),team:teams(canonical_name)').eq('player_id',row.player_id),
+      client.from('goalie_season_stats').select('player_id,games_played,saves,shots_against,goals_against,save_pct,gaa,competition:competitions(source,source_competition_id,season_label,name),team:teams(canonical_name)').eq('player_id',row.player_id)
     ]);
     if(!current())return;
     if(error){container.textContent='Historiken kunde inte hämtas. Öppna fliken igen för att försöka på nytt.';return;}
@@ -3864,12 +3909,14 @@
     const form=container.querySelector('#historyForm'),status=container.querySelector('#historyStatus');
     const automaticSection=document.createElement('section');
     const seasons=new Map();
-    for(const item of automatic.data||[]){
+    for(const item of historySourcesWithSeasonStats(automatic.data||[],seasonSkaters.data||[],seasonGoalies.data||[],row.player_id)){
       const key=item.season+'|'+item.club;
       if(!seasons.has(key))seasons.set(key,{season:item.season,club:item.club,sources:[]});
       seasons.get(key).sources.push(item);
     }
     automaticSection.innerHTML='<h3>Klubbhistorik · verifierade källor</h3><p>Klubbhistorik från verifierade källor. Öppna en rad för statistik per seriedel och källhänvisningar. Swehockey används i första hand; GRAET kompletterar luckor och märks på raden. Historiken kan vara ofullständig.</p>'+ (automatic.error?'<p role="status">Swehockey-historiken kunde inte hämtas. Öppna fliken igen för att försöka på nytt.</p>':seasons.size?'<div class="merged-player-history-list">'+mergedPlayerHistoryHtml(Array.from(seasons.values()),null)+'</div>':'<div class="merged-player-history-list"><p>Ingen äldre klubbregistrering hittades för spelaren i det importerade underlaget.</p></div>')+'<h3>Egna kompletteringar</h3>';
+    if((automatic.data||[]).some(item=>item.statistics?.identity_review_required===true))automaticSection.insertAdjacentHTML('afterbegin','<p>Vissa källrader visas inte eftersom kopplingen till spelaren inte har kunnat verifieras.</p>');
+    if(seasonSkaters.error||seasonGoalies.error)automaticSection.insertAdjacentHTML('afterbegin','<p role="status">Aktuell säsongsstatistik kunde inte hämtas. Historiken kan sakna siffror.</p>');
     container.prepend(automaticSection);
     if(background.error||(background.data||[]).length){
       const backgroundSection=document.createElement('section');

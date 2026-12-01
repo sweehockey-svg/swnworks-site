@@ -14,7 +14,7 @@ def pack(statements):
     unique={}
     for statement in statements:
         fields=[x.replace("''", "'") for x in re.findall(r"'((?:''|[^'])*)'",statement)]
-        if len(fields) not in (9,10) or fields[0]!=fields[6]:
+        if len(fields) not in (9,10,11) or fields[0]!=fields[6]:
             raise ValueError('Unexpected guarded source statement')
         stats=json.loads(fields[5])
         historical=stats.get('identity_method') in ('official_historical_profile_same_club_season_birth_date','official_historical_roster_same_club_season_birth_date')
@@ -24,7 +24,8 @@ def pack(statements):
             else:legacy_team_url(stats['identity_source_url'])
             row=fields[:6]+[fields[7],stats['identity_source_url']]
         else:
-            if len(fields)!=10 or fields[1]!=fields[9] or stats.get('identity_source_url')!=fields[8]:raise ValueError('Missing identity evidence')
+            if len(fields) not in (10,11) or fields[1]!=fields[9] or stats.get('identity_source_url')!=fields[8]:raise ValueError('Missing identity evidence')
+            if len(fields)==11 and fields[10]!=fields[2]:raise ValueError('Identity club guard differs from statistics club')
             row=fields[:6]+[fields[7],fields[8]]
             stats.pop('identity_method',None)
         stats.pop('identity_source_url')
@@ -41,7 +42,7 @@ def pack(statements):
             row[5]=json.dumps(merged,separators=(',',':'))
         unique[identity]=row
     values=',\n'.join('('+','.join(map(quote,row))+')' for row in unique.values())
-    return "with incoming(player_id,season,club,league,source_url,statistics,birth_date,identity_source) as (values\n"+values+"\n) insert into public.swehockey_player_history(player_id,season,club,league,source_url,statistics) select p.id,i.season,i.club,i.league,i.source_url,i.statistics::jsonb || jsonb_build_object('identity_source_url',i.identity_source,'identity_method',coalesce(i.statistics::jsonb->>'identity_method','unique_historical_name_and_same_season_birth_date')) from incoming i join public.players p on p.id::text=i.player_id and p.birth_date=i.birth_date::date where ((i.statistics::jsonb->>'identity_method' in ('official_historical_profile_same_club_season_birth_date','official_historical_roster_same_club_season_birth_date') and p.display_name=i.statistics::jsonb->>'identity_player_name' and i.identity_source like 'https://historical.stats.swehockey.se/%') or (coalesce(i.statistics::jsonb->>'identity_method','') not in ('official_historical_profile_same_club_season_birth_date','official_historical_roster_same_club_season_birth_date') and exists(select 1 from public.swehockey_player_history h where h.player_id=p.id and h.source_url=i.identity_source and h.season=i.season))) on conflict(player_id,source_url,club) do update set statistics=excluded.statistics,league=excluded.league,checked_at=now();\n"
+    return "with incoming(player_id,season,club,league,source_url,statistics,birth_date,identity_source) as (values\n"+values+"\n) insert into public.swehockey_player_history(player_id,season,club,league,source_url,statistics) select p.id,i.season,i.club,i.league,i.source_url,i.statistics::jsonb || jsonb_build_object('identity_source_url',i.identity_source,'identity_method',coalesce(i.statistics::jsonb->>'identity_method','unique_historical_name_and_same_season_birth_date')) from incoming i join public.players p on p.id::text=i.player_id and p.birth_date=i.birth_date::date where ((i.statistics::jsonb->>'identity_method' in ('official_historical_profile_same_club_season_birth_date','official_historical_roster_same_club_season_birth_date') and p.display_name=i.statistics::jsonb->>'identity_player_name' and i.identity_source like 'https://historical.stats.swehockey.se/%') or (coalesce(i.statistics::jsonb->>'identity_method','') not in ('official_historical_profile_same_club_season_birth_date','official_historical_roster_same_club_season_birth_date') and exists(select 1 from public.swehockey_player_history h where h.player_id=p.id and h.source_url=i.identity_source and h.season=i.season and h.club=i.club))) on conflict(player_id,source_url,club) do update set statistics=excluded.statistics,league=excluded.league,checked_at=now();\n"
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('directory');a=p.parse_args();root=Path(a.directory)

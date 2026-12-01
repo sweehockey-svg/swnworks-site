@@ -1,3 +1,36 @@
+### Same-club identity repair and season-table bridge (2026-12-01)
+
+Modern statistics require a full-name/full-DOB roster witness for the same club
+and season. A same-name player registered only at another club does not prove a
+transfer, loan, or goalkeeper identity. This supersedes older cross-club witness
+rules. `import_swehockey_statistics.py`, `pack_swehockey_statistics.py` and the
+shared `database_batch` SQL guard now enforce the club as well as the season.
+Explicit independently validated historical profile witnesses retain their own
+same-club/season/DOB guards.
+
+`review_unverified_history_clubs.sql` reversibly marks modern source rows lacking
+any independently imported same-club/season roster as requiring review. Original
+source URLs and statistic values remain stored. The cockpit excludes those rows
+from displayed history and tells the reader that unverified sources are omitted.
+This does not assert that every quarantined row is false: legitimate transfers
+still need independent club-specific identity evidence before reinstatement.
+
+`refresh_verified_roster_statistics.py --sources PUBLIC_COMPETITION_IDS_JSON
+--cache CACHE` downloads each explicit competition's roster and statistics and
+prepares all players with exact same-club full-DOB evidence. `--preview` returns
+SQL selecting public input pair positions only. `--emit --eligible POSITIONS_JSON`
+creates bounded, guarded SQL batches for matching registry players; it never
+connects to or modifies the database. Reports, source caches, prepared public
+input and generated SQL stay outside committed source files. A checked-source run
+does not establish complete career coverage or treat missing data as zero.
+
+On opening history, linked skater/goalie season-table records are also read from
+the existing database and overlaid using exact player ID, Swehockey competition
+ID, season and same-club roster proof. The exact PlayersByTeam source is replaced,
+not added twice; different competitions and roles remain separate. This keeps
+available season totals current without a per-player remote source crawl or a
+GRAET bulk import. Conflicting duplicate season-table rows are not combined.
+
 # Swehockey roster history
 
 ### Whole-registry junior regional / division-one import (2026-11-30)

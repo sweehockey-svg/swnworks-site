@@ -49,3 +49,39 @@ test('summary includes competition and all skater totals including signed plus m
 test('goalie summary does not add percentages or GAA',()=>{const sources=[1,2].map(id=>({source_url:'https://stats.swehockey.se/Teams/Info/PlayersByTeam/'+id,league:'SHL',statistics:{kind:'goalie',phase:id===1?'regular':'playoffs',games:2,saves:90,shots_against:100,goals_against:10,save_percentage:90,goals_against_average:5}}));const html=ctx.historySummaryHtml(sources);assert.match(html,/<small>Räddn.%<\/small><b>90.00<\/b>/);assert.match(html,/<small>GAA<\/small><b>–<\/b>/);assert.match(html,/<small>M<\/small><b>4<\/b>/);});
 
 test('Hockeyettan qualification to Allsvenskan stays with its parent league',()=>{const sources=[historySource(1,'Hockeyettan · AllEttan Södra','regular',2,0,0),historySource(2,'Hockeyettan · Kvalserie till HockeyAllsvenskan','qualification',10,3,2)];assert.equal(ctx.historyTotalsGroups(sources).length,1);assert.equal(ctx.historyTotalsGroups(sources)[0].family,'Hockeyettan');assert.equal(ctx.historyTotalsText(sources),'12 M · 3 mål · 2 assist · 5 P');});
+
+function seasonStatFixture(){
+  const proof={season:'2026/27',club:'Surahammars IF',league:'Hockeyettan',source_url:'https://stats.swehockey.se/Teams/Info/TeamRoster/21043',statistics:null};
+  const row={player_id:'verified-id',games_played:17,goals:3,assists:5,points:8,pim:41,plus_minus:-1,competition:{source:'swehockey',source_competition_id:'21043',season_label:'2026/27',name:'Hockeyettan Norra'},team:{canonical_name:'Surahammars IF'}};
+  return {proof,row};
+}
+test('linked season statistics fill history without doubling the same report',()=>{
+  const {proof,row}=seasonStatFixture();
+  const result=ctx.historySourcesWithSeasonStats([proof],[row,row],[],'verified-id');
+  assert.equal(result.length,2);assert.equal(result[1].statistics.games,17);assert.equal(result[1].statistics.points,8);
+  const again=ctx.historySourcesWithSeasonStats(result,[{...row,games_played:18}],[],'verified-id');
+  assert.equal(again.length,2);assert.equal(again[1].statistics.games,18);
+  assert.equal(ctx.historyTotalsText(again),'18 M · 3 mål · 5 assist · 8 P');
+});
+test('season history bridge requires exact player, club, season and official roster proof',()=>{
+  const {proof,row}=seasonStatFixture();
+  for(const changed of [{...row,player_id:'other'},{...row,team:{canonical_name:'Other club'}},{...row,competition:{...row.competition,season_label:'2025/26'}},{...row,competition:{...row.competition,source:'graet'}},{...row,points:99}]){
+    assert.equal(ctx.historySourcesWithSeasonStats([proof],[changed],[],'verified-id').length,1);
+  }
+  assert.equal(ctx.historySourcesWithSeasonStats([],[row],[],'verified-id').length,0);
+  assert.equal(ctx.historySourcesWithSeasonStats([proof],[row,{...row,points:9,goals:4}],[],'verified-id').length,1);
+});
+test('unverified cross-club history is excluded while original source data is untouched',()=>{
+  const {proof,row}=seasonStatFixture();
+  const suspect={...proof,club:'Guldsmedshytte SK',statistics:{kind:'goalie',games:0,identity_review_required:true}};
+  const result=ctx.historySourcesWithSeasonStats([proof,suspect],[row],[],'verified-id');
+  assert.equal(result.some(r=>r.club==='Guldsmedshytte SK'),false);
+  assert.equal(suspect.statistics.identity_review_required,true);
+});
+test('season goalie statistics retain role and never become skater totals',()=>{
+  const {proof,row}=seasonStatFixture();
+  const goalie={...row,games_played:2,saves:56,shots_against:60,goals_against:4,save_pct:93.33,gaa:2};
+  const result=ctx.historySourcesWithSeasonStats([proof],[],[goalie],'verified-id');
+  assert.equal(result[1].statistics.kind,'goalie');assert.equal(result[1].statistics.saves,56);
+  assert.equal(result[1].statistics.goals,undefined);
+});
