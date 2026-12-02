@@ -1275,3 +1275,31 @@ a:focus-visible,button:focus-visible{
 
 /* Supplied horizontal SWNWORKS brand lockup. */
 .brand-lockup-mark{width:clamp(180px,22vw,260px);height:auto;max-width:100%;flex:0 0 auto;object-fit:contain}.brand-lockup{max-width:100%}.official-brand{width:240px;min-width:0;flex-basis:240px;height:78px}@media(max-width:720px){.brand-lockup-mark{width:190px;height:auto;flex-basis:auto}.official-brand{width:190px;flex-basis:190px;height:61px}}
+
+/* Restaurant website service and fictional demo. */
+.restaurant-service{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);align-items:center;gap:64px;padding:62px 0 66px;border-top:1px solid var(--line);margin-top:14px}
+.restaurant-service-copy,.restaurant-preview{min-width:0}
+.restaurant-service .eyebrow{font-size:12px;line-height:1.6;letter-spacing:.18em}
+.restaurant-service h2{margin:0 0 22px;font-size:clamp(34px,3.5vw,47px);line-height:1.06;letter-spacing:-.04em}
+.restaurant-service-lead{margin:0;color:#c5d0d6;font-size:16px;line-height:1.75;max-width:570px}
+.restaurant-benefits{list-style:none;padding:0;margin:24px 0 26px;display:grid;gap:16px}
+.restaurant-benefits li{position:relative;padding-left:19px;color:var(--muted);font-size:15px;line-height:1.7}
+.restaurant-benefits li::before{content:"";position:absolute;left:0;top:.7em;width:5px;height:5px;border-radius:50%;background:var(--gold)}
+.restaurant-benefits strong{color:var(--text);font-weight:750}
+.restaurant-service-actions{display:flex;flex-wrap:wrap;gap:12px}
+.restaurant-service-actions .btn{font-size:14px;min-height:48px}
+.restaurant-preview{display:block;text-decoration:none;background:#172e42;border:1px solid #405463;border-radius:10px;overflow:hidden;transition:border-color .18s ease,transform .18s ease}
+.restaurant-preview:hover{border-color:var(--gold);transform:translateY(-2px)}
+.restaurant-preview-bar{display:flex;justify-content:space-between;align-items:center;padding:15px 20px;gap:20px;border-bottom:1px solid #486071;color:#dce4e9;font-size:11px;font-weight:800;letter-spacing:.13em}
+.restaurant-preview-bar span:last-child{padding:5px 8px;border:1px solid #8a6743;border-radius:3px;color:#edb585;font-size:10px;letter-spacing:.1em}
+.restaurant-preview-body{padding:27px 28px 0;background:#172e42}
+.restaurant-preview-title{display:flex;align-items:center;gap:20px;color:#fcfaf5;font:34px/1.1 Georgia,serif;letter-spacing:-.02em;margin-bottom:24px}
+.restaurant-preview-title img{flex:0 0 58px;object-fit:contain}
+.restaurant-preview-title em{color:#e98b45}
+.restaurant-preview-photo{display:block;width:100%;height:230px;object-fit:cover;object-position:center 48%;border-radius:100px 100px 0 0}
+.restaurant-preview-caption{display:grid;gap:6px;padding:20px 24px 23px;background:#102334}
+.restaurant-preview-caption strong{font-size:16px;color:#fff}
+.restaurant-preview-caption>span{font-size:14px;line-height:1.6;color:#b8c7d2}
+@media(max-width:1100px){.restaurant-service{gap:34px}.restaurant-preview-title{font-size:28px;gap:14px}.restaurant-preview-body{padding:24px 20px 0}.restaurant-preview-photo{height:215px}}
+@media(max-width:800px){.restaurant-service{grid-template-columns:1fr;gap:30px;padding:42px 0 46px}.restaurant-service h2 br{display:none}.restaurant-preview{max-width:620px;width:100%}.restaurant-preview-title{font-size:32px}.restaurant-preview-photo{height:260px}}
+@media(max-width:720px){.site-header nav{flex-wrap:wrap;row-gap:12px}.restaurant-service-actions .btn{padding-inline:16px}.restaurant-preview-title{font-size:29px}.restaurant-preview-body{padding:23px 20px 0}.restaurant-preview-photo{height:230px}}
