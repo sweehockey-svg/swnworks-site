@@ -2285,6 +2285,19 @@
   }
 
 
+  // Startsidan lyfter endast lokalt klassade band med en uttrycklig
+  // hårdrocks-, metal-, punk- eller hardcoregenre. En allmän rocktagg,
+  // proto/postpunk utan annan kärngenre eller okänd genre räcker inte.
+  function isRecentHardRockBand(b) {
+    if (!b || b.archive_scope !== 'uppsala' || !isUppsalaBand(b)) return false;
+    return Array.isArray(b.genres) && b.genres.some(genre => {
+      const value = String(genre || '').toLowerCase()
+        .replace(/[‐‑‒–—−]/g, '-')
+        .replace(/\b(?:proto|post)[ -]?punk\b/g, '');
+      return /\b(?:metal(?:core)?|hard\s*rock|heavy\s*rock|stoner\s*rock|doom\s*rock|sleaze\s*rock|heavy\s*psych(?:edelic\s*rock)?|hardcore|grindcore|noisegrind|noisecore|crust|d[ -]?beat|djent|grunge|screamo|death\s*n\s*roll|oi!)\b|\bpunk\b|\b(?:punkrock|trallpunk|garagepunk|synthpunk)\b/i.test(value);
+    });
+  }
+
   function recentArchiveEntries(limit = 1) {
     const localIds = new Set(uppsalaBands().map(b => b.id));
     const localPeople = uppsalaPersonIds();
@@ -2294,7 +2307,7 @@
       createdAt: row.created_at, timestamp: Date.parse(row.created_at)
     });
     const entries = [
-      ...uppsalaBands().map(b => entry(b, 'Band', bandHref(b), (b.genres || []).join(' / '), bandMedia(b))),
+      ...uppsalaBands().filter(isRecentHardRockBand).map(b => entry(b, 'Band', bandHref(b), (b.genres || []).join(' / '), bandMedia(b))),
       ...state.people.filter(p => localPeople.has(p.id)).map(p => entry(p, 'Person', personHref(p),
         [...new Set(membershipsForPerson(p.id).filter(m => localIds.has(m.band_id)).map(m => bandName(m.band_id)))].join(' · '), personMedia(p))),
       ...state.releases.filter(r => localReleases.has(r.id)).map(r => entry(r, 'Utgåva', releaseHref(r),
