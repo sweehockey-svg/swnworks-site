@@ -2632,8 +2632,17 @@
     return [...decades].sort((a, b) => a - b);
   }
 
+  // Band utan dokumenterad genre sparas i arkivet men visas inte i bandindexet.
+  function hasRegisteredBandGenre(band) {
+    return Array.isArray(band?.genres) && band.genres.some(genre => {
+      if (typeof genre !== 'string') return false;
+      const value = genre.trim().toLocaleLowerCase('sv');
+      return Boolean(value) && !/^(?:unknown|unclassified|unspecified|n\/a|none|null|okänd|okänt|okänd genre|genre okänd|ej fastställd|ej angiven|ej klassificerad|saknas|[-–—?]+)$/.test(value);
+    });
+  }
+
   function renderBandIndex() {
-    const bands = uppsalaBands();
+    const bands = uppsalaBands().filter(hasRegisteredBandGenre);
     const byName = (a, b) => a.canonical_name.localeCompare(b.canonical_name, 'sv', { sensitivity: 'base' });
     const selectOptions = values => values.map(value => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join('');
     const genres = [...new Set(bands.flatMap(b => Array.isArray(b.genres) ? b.genres.map(genreFilterLabel) : []).filter(Boolean))]
