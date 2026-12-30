@@ -2103,37 +2103,92 @@
     ).join("");
   }
 
-  let leagueBoard={competitionId:null,games:[],checkedAt:null,fetchedAt:null,error:'',busy:false,requestedAt:0};
+
+  // Provisional league table: keep official snapshot untouched for AI/other statistics.
+  let leagueBoard={competitionId:null,date:null,games:[],allGames:[],checkedAt:null,fetchedAt:null,snapshotId:null,baseRows:null,baseKey:null,error:'',busy:false,requestedAt:0};
+  let standingsMode='live';
+  const swedenDay=value=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Stockholm'}).format(new Date(value));
+  const standingsColumns='team_id,rank,games_played,wins,ties,losses,goals_for,goals_against,goal_diff,points';
+  function calculateLiveStandings(official,baseline,games,now){
+    const rows=official.map(row=>({...row,officialRank:Number(row.rank),projected:false}));
+    const byId=new Map(rows.map(row=>[row.team_id,row]));
+    const base=baseline?new Map(baseline.map(row=>[row.team_id,row])):null;
+    const counts=new Map();
+    const started=games.filter(game=>Date.parse(game.scheduled_start)<=now);
+    for(const game of started){for(const id of [game.home_team_id,game.away_team_id])counts.set(id,(counts.get(id)||0)+1);}
+    let included=0,missing=0;
+    for(const game of started){
+      const h=byId.get(game.home_team_id),a=byId.get(game.away_team_id),bh=base?.get(game.home_team_id),ba=base?.get(game.away_team_id);
+      if(!h||!a||!bh||!ba||(counts.get(game.home_team_id)||0)>1||(counts.get(game.away_team_id)||0)>1){missing++;continue;}
+      const hd=Number(h.games_played)-Number(bh.games_played),ad=Number(a.games_played)-Number(ba.games_played);
+      if(hd>=1&&ad>=1)continue; // Already counted in the new official snapshot.
+      if(hd!==0||ad!==0){missing++;continue;}
+      if(!['live','final'].includes(game.status)||game.home_score==null||game.away_score==null){missing++;continue;}
+      const hs=Number(game.home_score),as=Number(game.away_score);
+      if(!Number.isInteger(hs)||!Number.isInteger(as)||hs<0||as<0){missing++;continue;}
+      const matchClock=String(game.clock_display||'').match(/^(\d+):(\d{2})$/);
+      const overtime=game.went_overtime===true||game.went_shootout===true||Number(game.period)>=4||(matchClock&&Number(matchClock[1])>=60&&Number(matchClock[1])*60+Number(matchClock[2])>3600);
+      // A one-goal final with no reliable period/OT evidence waits for the official table.
+      if(game.status==='final'&&((hs===as)||(!overtime&&Math.abs(hs-as)===1&&Number(game.period)!==3))){missing++;continue;}
+      const hp=hs===as?1:hs>as?(overtime?2:3):(overtime?1:0);
+      const ap=hs===as?1:as>hs?(overtime?2:3):(overtime?1:0);
+      if([h,a].some(row=>['games_played','goals_for','goals_against','points'].some(key=>row[key]==null||!Number.isFinite(Number(row[key]))))){missing++;continue;}
+      for(const [row,gf,ga,points] of [[h,hs,as,hp],[a,as,hs,ap]]){
+        row.games_played=Number(row.games_played)+1;
+        row.goals_for=Number(row.goals_for)+gf;row.goals_against=Number(row.goals_against)+ga;
+        row.goal_diff=row.goals_for-row.goals_against;row.points=Number(row.points)+points;row.projected=true;
+      }
+      included++;
+    }
+    rows.sort((a,b)=>Number(b.points)-Number(a.points)||Number(b.goal_diff)-Number(a.goal_diff)||Number(b.goals_for)-Number(a.goals_for)||a.officialRank-b.officialRank);
+    rows.forEach((row,index)=>row.rank=index+1);
+    return {rows,included,missing};
+  }
   function leagueMatchesHtml(){
     const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Stockholm'}).format(new Date(state.nextGame?.scheduled_start||Date.now()));
     if(leagueBoard.competitionId!==(state.selectedCompetition?.id||state.competition?.id)||leagueBoard.date!==date)return '<p>'+esc(leagueBoard.error||'Hämtar matcher för vald serie och matchdag…')+'</p>';
     const stamp=leagueBoard.checkedAt?new Date(leagueBoard.checkedAt).toLocaleTimeString('sv-SE',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Stockholm'}):'–';
-    return '<p class="league-board-status" role="status">'+esc(leagueBoard.error||'Kontrollerad '+stamp+' · läser importerade resultat var 15:e sekund. Fördröjning från källan kan förekomma.')+'</p>'+ (leagueBoard.games.length?'<div class="league-match-list">'+leagueBoard.games.map(game=>'<article class="league-match '+(game.status==='live'?'is-live':'')+'"><span>'+esc(getTeamName(game.home_team_id))+'</span><strong>'+esc(['live','final'].includes(game.status)?(game.home_score??'–')+'–'+(game.away_score??'–'):'–')+'</strong><span>'+esc(getTeamName(game.away_team_id))+'</span><small>'+esc(game.status==='live'?'LIVE · P'+(game.period||'–')+' · '+(game.clock_display||'tid saknas'):game.status==='final'?'SLUT':swedishDate(game.scheduled_start))+'</small></article>').join('')+'</div>':'<p>Inga publicerade matcher för den valda matchdagen.</p>');
+    return '<p class="league-board-status" role="status">'+esc(leagueBoard.error||'Kontrollerad '+stamp+' · läser importerade resultat var 15:e sekund. Fördröjning från källan kan förekomma.')+'</p>'+ (leagueBoard.games.length?'<div class="league-match-list">'+leagueBoard.games.map(game=>'<article class="league-match '+(game.status==='live'?'is-live':'')+'"><span>'+esc(getTeamName(game.home_team_id))+'</span><strong>'+esc(['live','final'].includes(game.status)?(game.home_score??'–')+'–'+(game.away_score??'–'):'–')+'</strong><span>'+esc(getTeamName(game.away_team_id))+'</span><small>'+esc(game.status==='live'?'LIVE · P'+(game.period||'–')+' · '+(game.clock_display||'tid saknas'):game.status==='final'?'SLUT':Date.parse(game.scheduled_start)<=Date.now()?'Inväntar liveresultat':swedishDate(game.scheduled_start))+'</small></article>').join('')+'</div>':'<p>Inga publicerade matcher för den valda matchdagen.</p>');
   }
+
   async function refreshLeagueBoard(){
     const competitionId=state.selectedCompetition?.id||state.competition?.id,teamId=state.selectedTeam?.id;
     if(!client||!competitionId||!teamId||!canAccessTeam(teamId)||document.hidden||leagueBoard.busy)return;
-    if(leagueBoard.competitionId===competitionId&&Date.now()-leagueBoard.requestedAt<12000)return;
-    leagueBoard={...leagueBoard,competitionId,requestedAt:Date.now(),busy:true};
-    const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Stockholm'}).format(new Date(state.nextGame?.scheduled_start||Date.now()));
+    const date=swedenDay(state.nextGame?.scheduled_start||Date.now());
+    if(leagueBoard.competitionId===competitionId&&leagueBoard.date===date&&Date.now()-leagueBoard.requestedAt<12000)return;
+    if(leagueBoard.competitionId!==competitionId||leagueBoard.date!==date)leagueBoard={competitionId,date,games:[],allGames:[],checkedAt:null,fetchedAt:null,snapshotId:null,baseRows:null,baseKey:null,error:'',busy:false,requestedAt:0};
+    leagueBoard={...leagueBoard,requestedAt:Date.now(),busy:true};
     const midnight=Date.parse(date+'T00:00:00Z');
     try{
       const [games,snapshot]=await Promise.all([
-        client.from('games').select('id,scheduled_start,home_team_id,away_team_id,home_score,away_score,status,period,clock_display,updated_at').eq('competition_id',competitionId).gte('scheduled_start',new Date(midnight-3*3600000).toISOString()).lt('scheduled_start',new Date(midnight+27*3600000).toISOString()).order('scheduled_start',{ascending:true}).limit(100),
+        client.from('games').select('id,scheduled_start,home_team_id,away_team_id,home_score,away_score,status,period,clock_display,updated_at,went_overtime,went_shootout').eq('competition_id',competitionId).gte('scheduled_start',new Date(midnight-3*3600000).toISOString()).lt('scheduled_start',new Date(midnight+27*3600000).toISOString()).order('scheduled_start',{ascending:true}).limit(100),
         client.from('standings_snapshots').select('id,fetched_at').eq('competition_id',competitionId).order('fetched_at',{ascending:false}).limit(1).maybeSingle()
       ]);
       if(games.error||snapshot.error)throw games.error||snapshot.error;
-      let rows=null;
-      if(snapshot.data){const result=await client.from('standings_snapshot_rows').select('team_id,rank,games_played,wins,ties,losses,goals_for,goals_against,goal_diff,points').eq('snapshot_id',snapshot.data.id).order('rank',{ascending:true});if(result.error)throw result.error;rows=result.data;}
-      if((state.selectedCompetition?.id||state.competition?.id)!==competitionId||state.selectedTeam?.id!==teamId)return;
-      if(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Stockholm'}).format(new Date(state.nextGame?.scheduled_start||Date.now()))!==date)return;
-      leagueBoard={...leagueBoard,date,games:(games.data||[]).filter(game=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Stockholm'}).format(new Date(game.scheduled_start))===date&&game.id!==state.nextGame?.id),checkedAt:new Date().toISOString(),fetchedAt:snapshot.data?.fetched_at||null,error:''};
+      const allGames=(games.data||[]).filter(game=>swedenDay(game.scheduled_start)===date);
+      let rows=state.standings;
+      if(snapshot.data&&snapshot.data.id!==leagueBoard.snapshotId){
+        const result=await client.from('standings_snapshot_rows').select(standingsColumns).eq('snapshot_id',snapshot.data.id).order('rank',{ascending:true});
+        if(result.error)throw result.error;rows=result.data||[];
+      }
+      let baseRows=leagueBoard.baseRows,baseKey=leagueBoard.baseKey;
+      const first=allGames.map(game=>Date.parse(game.scheduled_start)).filter(Number.isFinite).sort((a,b)=>a-b)[0];
+      if(snapshot.data&&Number.isFinite(first)&&date===swedenDay(Date.now())&&first<=Date.now()){
+        if(Date.parse(snapshot.data.fetched_at)<first){baseRows=rows;baseKey=competitionId+':'+date+':'+first;}
+        else if(baseKey!==competitionId+':'+date+':'+first){
+          const prior=await client.from('standings_snapshots').select('id').eq('competition_id',competitionId).lt('fetched_at',new Date(first).toISOString()).order('fetched_at',{ascending:false}).limit(1).maybeSingle();
+          if(prior.error)throw prior.error;
+          if(prior.data){const result=await client.from('standings_snapshot_rows').select(standingsColumns).eq('snapshot_id',prior.data.id);if(result.error)throw result.error;baseRows=result.data||[];}else baseRows=null;
+          baseKey=competitionId+':'+date+':'+first;
+        }
+      }
+      if((state.selectedCompetition?.id||state.competition?.id)!==competitionId||state.selectedTeam?.id!==teamId||swedenDay(state.nextGame?.scheduled_start||Date.now())!==date)return;
+      leagueBoard={...leagueBoard,date,allGames,games:allGames.filter(game=>game.id!==state.nextGame?.id),checkedAt:new Date().toISOString(),fetchedAt:snapshot.data?.fetched_at||null,snapshotId:snapshot.data?.id||null,baseRows,baseKey,error:''};
       if(rows){state.standings=rows;state.standingsByTeam=new Map(rows.map(row=>[row.team_id,row]));}
       renderStandingsQuick();window.dispatchEvent(new Event('cockpit:render'));
-    }catch(error){leagueBoard.error='Kunde inte uppdatera. Senast hämtade underlag visas.';window.dispatchEvent(new Event('cockpit:render'));}
+    }catch(error){leagueBoard.error='Kunde inte uppdatera. Senast hämtade underlag visas.';renderStandingsQuick();window.dispatchEvent(new Event('cockpit:render'));}
     finally{leagueBoard.busy=false;}
   }
-
   function renderStandingsQuick() {
     const el = document.getElementById("standingsQuick");
     if (!el || !state.focusTeam || !state.opponent) return;
@@ -2141,15 +2196,27 @@
       el.innerHTML = '<p class="standings-empty">Serietabellen är inte tillgänglig ännu.</p>';
       return;
     }
-    const rows = [...state.standings].sort((a,b)=>Number(a.rank??Infinity)-Number(b.rank??Infinity));
-    el.innerHTML = '<table class="standings-full"><caption class="sr-only">Hela serietabellen</caption><thead><tr><th scope="col">#</th><th scope="col">Lag</th><th scope="col" title="Spelade matcher">M</th><th scope="col" title="Målskillnad">+/−</th><th scope="col" title="Poäng">P</th></tr></thead><tbody>'+rows.map(row=>{
+    const current=leagueBoard.competitionId===(state.selectedCompetition?.id||state.competition?.id)&&leagueBoard.date===swedenDay(Date.now());
+    const live=standingsMode==='live';
+    const projection=current&&live?calculateLiveStandings(state.standings,leagueBoard.baseRows,leagueBoard.allGames,Date.now()):null;
+    const rows=projection?.included?projection.rows:[...state.standings].sort((a,b)=>Number(a.rank??Infinity)-Number(b.rank??Infinity));
+    const controls='<div class="standings-freshness"><strong>'+(live?'Livetabell':'Officiell tabell')+'</strong> · <button type="button" data-standings-toggle aria-label="Växla mellan livetabell och officiell tabell">'+(live?'Visa officiell tabell':'Visa livetabell')+'</button></div>';
+    const label=live?'Livetabell · preliminär':'Officiell tabell';
+    const note=live?(projection?.included?projection.included+' matcher inräknade. Oavgjort ger preliminärt 1 poäng/lag.':'Inga aktuella liveresultat inräknade; officiellt underlag visas.')+(projection?.missing?' '+projection.missing+' matcher inväntar verifierat underlag.':''):'Importerad tabell utan prognos.';
+    el.innerHTML = controls+'<table class="standings-full"><caption class="sr-only">Hela serietabellen</caption><thead><tr><th scope="col">#</th><th scope="col">Lag</th><th scope="col" title="Spelade matcher">M</th><th scope="col" title="Målskillnad">+/−</th><th scope="col" title="Poäng">P</th></tr></thead><tbody>'+rows.map(row=>{
       const focus=row.team_id===state.focusTeam.id,opponent=row.team_id===state.opponent.id;
       const team=state.teamById.get(row.team_id);
       const difference=row.goal_diff;
-      return '<tr class="'+(focus?'standings-focus':opponent?'standings-opponent':'')+'"><td>'+esc(row.rank??'–')+'</td><th scope="row">'+esc(team?.canonical_name||'Okänt lag')+(focus?'<small>Valt lag</small>':opponent?'<small>Motståndare</small>':'')+'</th><td>'+esc(row.games_played??'–')+'</td><td>'+esc(difference==null?'–':Number(difference)>0?'+'+difference:difference)+'</td><td><strong>'+esc(row.points??'–')+'</strong></td></tr>';
-    }).join('')+'</tbody></table><p class="standings-freshness">Officiell tabell'+(leagueBoard.fetchedAt?' · importerad '+esc(new Date(leagueBoard.fetchedAt).toLocaleString('sv-SE',{timeZone:'Europe/Stockholm'})):'')+'. Inte en prognos för pågående matcher.</p>';
+      return '<tr class="'+(focus?'standings-focus':opponent?'standings-opponent':'')+'"><td>'+esc(row.rank??'–')+(live&&row.projected?'<small title="Ändring mot officiell placering">'+(row.officialRank>row.rank?'▲'+(row.officialRank-row.rank):row.officialRank<row.rank?'▼'+(row.rank-row.officialRank):'•')+'</small>':'')+'</td><th scope="row">'+esc(team?.canonical_name||'Okänt lag')+(focus?'<small>Valt lag</small>':opponent?'<small>Motståndare</small>':'')+'</th><td>'+esc(row.games_played??'–')+'</td><td>'+esc(difference==null?'–':Number(difference)>0?'+'+difference:difference)+'</td><td><strong>'+esc(row.points??'–')+'</strong></td></tr>';
+    }).join('')+'</tbody></table><p class="standings-freshness">'+esc(label)+(leagueBoard.fetchedAt?' · underlag '+esc(new Date(leagueBoard.fetchedAt).toLocaleString('sv-SE',{timeZone:'Europe/Stockholm'})):'')+'. '+esc(note)+(leagueBoard.error?' '+esc(leagueBoard.error):'')+'</p>';
   }
 
+
+  document.addEventListener('click',event=>{
+    if(!event.target?.closest?.('[data-standings-toggle]'))return;
+    standingsMode=standingsMode==='live'?'official':'live';
+    renderStandingsQuick();window.dispatchEvent(new Event('cockpit:render'));
+  });
   function renderLatestGame() {
     const feed = document.getElementById("eventFeed");
     if (!feed) return;
